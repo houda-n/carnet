@@ -14,3 +14,4 @@ export type {
 export { Route, PendingRoute, type GroupOptions } from './routing/Route.ts';
 export { RoutingError } from './routing/pattern.ts';
 export type { HttpMethod } from './routing/Router.ts';
+export { resolveInside } from './files/safe-path.ts';
