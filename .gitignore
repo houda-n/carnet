@@ -1,0 +1,15 @@
+# Dépendances
+node_modules/
+
+# Sorties de build et de tests
+dist/
+coverage/
+
+# Secrets : seul .env.example est versionné
+.env
+.env.*
+!.env.example
+
+# Données locales
+uploads/
+*.log

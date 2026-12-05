@@ -1,0 +1,85 @@
+# Déploiement : docker compose -f compose.production.yaml --env-file .env.production up -d --build --wait
+# `--wait` fait échouer le déploiement si un contrôle de santé est mauvais au démarrage.
+
+services:
+  # Seule porte d'entrée : aucun autre service ne publie de port.
+  traefik:
+    image: traefik:v3.6
+    container_name: traefik
+    restart: unless-stopped
+    command:
+      - "--api.insecure=false"
+      - "--api.dashboard=false"
+      - "--providers.docker=true"
+      # Un conteneur sans label `traefik.enable=true` reste injoignable.
+      - "--providers.docker.exposedbydefault=false"
+      # Port 80 : défi HTTP de Let's Encrypt, et redirection de tout le reste vers HTTPS.
+      - "--entrypoints.web.address=:80"
+      - "--entrypoints.web.http.redirections.entrypoint.to=websecure"
+      - "--entrypoints.web.http.redirections.entrypoint.scheme=https"
+      - "--entrypoints.websecure.address=:443"
+      # Certificat obtenu et renouvelé automatiquement.
+      - "--certificatesresolvers.letsencrypt.acme.httpchallenge=true"
+      - "--certificatesresolvers.letsencrypt.acme.httpchallenge.entrypoint=web"
+      - "--certificatesresolvers.letsencrypt.acme.storage=/letsencrypt/acme.json"
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      # Lecture seule : Traefik observe Docker, il ne le pilote pas.
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+      - letsencrypt:/letsencrypt
+
+  db:
+    image: postgres:17-alpine
+    container_name: carnet-db
+    restart: unless-stopped
+    env_file: .env.production
+    # Aucun "ports:" : la base n'est accessible que depuis le réseau interne Docker.
+    volumes:
+      - db-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  api:
+    build:
+      context: .
+      dockerfile: Dockerfile
+      target: production
+    container_name: carnet-api
+    restart: unless-stopped
+    env_file: .env.production
+    depends_on:
+      db:
+        condition: service_healthy
+    volumes:
+      - uploads:/home/node/uploads
+    # Durcissement (séance 8) : système de fichiers en lecture seule, aucune capacité, limites.
+    read_only: true
+    tmpfs:
+      - /tmp
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    deploy:
+      resources:
+        limits:
+          cpus: "0.50"
+          memory: 256M
+    # Laisse le temps aux requêtes en cours de se terminer après SIGTERM.
+    stop_grace_period: 15s
+    labels:
+      - traefik.enable=true
+      - traefik.http.routers.api.rule=Host(`${DOMAIN:?DOMAIN manquant dans .env.production}`)
+      - traefik.http.routers.api.entrypoints=websecure
+      - traefik.http.routers.api.tls.certresolver=letsencrypt
+      - traefik.http.services.api.loadbalancer.server.port=3000
+
+volumes:
+  db-data:
+  uploads:
+  letsencrypt:

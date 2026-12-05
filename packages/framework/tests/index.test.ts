@@ -1,0 +1,15 @@
+import { describe, expect, it } from 'vitest';
+import * as framework from '../src/index.ts';
+
+describe('API publique', () => {
+  it('expose les briques du framework', () => {
+    expect(framework.Kernel).toBeTypeOf('function');
+    expect(framework.validateConfig).toBeTypeOf('function');
+    expect(framework.ConfigError).toBeTypeOf('function');
+    expect(framework.HttpError).toBeTypeOf('function');
+    expect(framework.toErrorResponse).toBeTypeOf('function');
+    expect(framework.Route).toBeTypeOf('function');
+    expect(framework.PendingRoute).toBeTypeOf('function');
+    expect(framework.RoutingError).toBeTypeOf('function');
+  });
+});
