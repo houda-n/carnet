@@ -15,6 +15,13 @@ export interface FrameworkConfig {
   };
   /** Version appliquée aux routes déclarées sans version : `/users` devient `/v1/users`. */
   readonly api: { readonly defaultVersion: string };
+  
+    // j'ajoute la config de l'upload avec le dossier de stockage la taille max en octets et les types autorisés
+  readonly upload: {
+    readonly directory: string;
+    readonly maxBytes: number;
+    readonly allowedTypes: readonly string[];
+  };
 }
 
 export class ConfigError extends Error {
@@ -62,6 +69,18 @@ function readInt(section: Section, path: string, key: string, min: number, max: 
   return value;
 }
 
+// je lis une liste dans la config et je la renvoie figée
+function readList(section: Section, path: string, key: string): readonly string[] {
+  const raw = section[key];
+  // une variable d'environnement est toujours une chaîne donc je la découpe sur les virgules
+  const value = typeof raw === 'string' ? raw.split(',').map((item) => item.trim()) : raw;
+  // je refuse une liste vide ou qui contient un élément vide
+  if (!Array.isArray(value) || value.length === 0 || !value.every((item) => typeof item === 'string' && item !== '')) {
+    throw new ConfigError(`${path}.${key}`, 'doit être une liste non vide');
+  }
+  return Object.freeze([...value]);
+}
+
 /** Valide une configuration de forme inconnue et renvoie une configuration typée et figée. */
 export function validateConfig(input: unknown): FrameworkConfig {
   if (!isRecord(input)) {
@@ -76,6 +95,8 @@ export function validateConfig(input: unknown): FrameworkConfig {
   const database = readSection(input, 'database');
   const auth = readSection(input, 'auth');
   const api = readSection(input, 'api');
+  // j'ajoute la config de l'upload ...
+  const upload = readSection(input, 'upload');
 
   const jwtSecret = readString(auth, 'auth', 'jwtSecret');
   if (jwtSecret.length < 32) {
@@ -101,5 +122,11 @@ export function validateConfig(input: unknown): FrameworkConfig {
       bcryptCost: readInt(auth, 'auth', 'bcryptCost', 4, 31),
     }),
     api: Object.freeze({ defaultVersion }),
+    upload: Object.freeze({
+      directory: readString(upload, 'upload', 'directory'),
+      // je limite la taille entre 1 octet et 1 go
+      maxBytes: readInt(upload, 'upload', 'maxBytes', 1, 1_073_741_824),
+      allowedTypes: readList(upload, 'upload', 'allowedTypes'),
+    }),
   });
 }

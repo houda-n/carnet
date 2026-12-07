@@ -25,6 +25,15 @@ describe('validateConfig', () => {
     expect(config.server.port).toBe(8080);
   });
 
+  // je vérifie qu'une liste écrite en chaîne dans le env devient une vraie liste
+  it('transforme une liste fournie en chaîne (variable d’environnement)', () => {
+    const upload = { directory: '/data', maxBytes: '5242880', allowedTypes: 'image/png, image/jpeg' };
+    const config = validateConfig({ ...validConfig(), upload });
+    expect(config.upload).toEqual({ directory: '/data', maxBytes: 5_242_880, allowedTypes: ['image/png', 'image/jpeg'] });
+    expect(Object.isFrozen(config.upload.allowedTypes)).toBe(true);
+  });
+  
+
   it('nomme la valeur fautive dans le message', () => {
     const input = { ...validConfig(), database: {} };
     expect(() => validateConfig(input)).toThrowError('Configuration invalide : "database.url" est requis');
