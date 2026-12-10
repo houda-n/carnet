@@ -2,6 +2,7 @@ import { request as httpRequest } from 'node:http';
 import { PassThrough } from 'node:stream';
 import { afterEach, describe, expect, it } from 'vitest';
 import type { MiddlewareContext } from '../src/http/context.ts';
+import { HttpResponse } from '../src/http/response.ts';
 import { RequestState } from '../src/http/state.ts';
 import { Kernel } from '../src/kernel/Kernel.ts';
 import { jsonBody, requestBody } from '../src/middlewares/body.ts';
@@ -103,7 +104,7 @@ describe('jsonBody', () => {
       url: () => '/',
       state: new RequestState(),
     } as unknown as MiddlewareContext;
-    const pending = jsonBody({ maxBytes: 10 })(context, () => Promise.resolve());
+    const pending = jsonBody({ maxBytes: 10 })(context, () => Promise.resolve(new HttpResponse(204, undefined)));
     stream.destroy(new Error('connexion coupée'));
     await expect(pending).rejects.toThrowError('connexion coupée');
   });

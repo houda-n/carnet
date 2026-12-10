@@ -16,5 +16,9 @@ describe('API publique', () => {
     expect(framework.RequestState).toBeTypeOf('function');
     expect(framework.stateKey).toBeTypeOf('function');
     expect(framework.jsonBody).toBeTypeOf('function');
+    expect(framework.HttpResponse).toBeTypeOf('function');
+    expect(framework.json).toBeTypeOf('function');
+    expect(framework.eventStream).toBeTypeOf('function');
+    expect(framework.respond).toBeTypeOf('function');
   });
 });
