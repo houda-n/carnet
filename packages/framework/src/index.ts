@@ -6,11 +6,15 @@ export type {
   Context,
   Controller,
   Middleware,
+  MiddlewareContext,
+  Next,
   ParamNames,
   ResolvedRoute,
   RouteParams,
   UrlParams,
 } from './http/context.ts';
+export { runPipeline, PipelineError } from './http/pipeline.ts';
+export { RequestState, stateKey, type StateKey } from './http/state.ts';
 export { Route, PendingRoute, type GroupOptions } from './routing/Route.ts';
 export { RoutingError } from './routing/pattern.ts';
 export type { HttpMethod } from './routing/Router.ts';

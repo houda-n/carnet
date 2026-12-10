@@ -1,31 +1,25 @@
 import type { IncomingMessage } from 'node:http';
+import type { RequestState } from './state.ts';
 
-/** Valeurs acceptées pour générer une URL : `{ userId: 42, slug: 'paris' }`. */
+/** Ex. `{ userId: 42 }`. */
 export type UrlParams = Readonly<Record<string, string | number>>;
 
-/**
- * Noms des paramètres d'un motif, déduits à la compilation :
- * `ParamNames<'/users/{userId}/files/{path*}'>` → `'userId' | 'path'`.
- */
+/** `ParamNames<'/users/{id}/{path*}'>` → `'id' | 'path'`. */
 export type ParamNames<Path extends string> = Path extends `${string}{${infer Name}}${infer Rest}`
   ? (Name extends `${infer Wildcard}*` ? Wildcard : Name) | ParamNames<Rest>
   : never;
 
-/**
- * Paramètres de chemin d'une route : ceux de son motif sont des `string` garanties,
- * les autres (ceux d'un préfixe de groupe par exemple) sont `string | undefined`.
- */
+/** Paramètres du motif garantis ; les autres (préfixe de groupe) peuvent manquer. */
 export type RouteParams<Path extends string = string> = Readonly<Record<ParamNames<Path>, string>> &
   Readonly<Record<string, string | undefined>>;
 
-/** Informations sur la route résolue. */
 export interface ResolvedRoute {
   readonly name: string | undefined;
   readonly version: string;
   readonly path: string;
 }
 
-/** Tout ce dont un contrôleur a besoin ; il est décomposé à l'usage : `({ params, query }) => …`. */
+/** Reçu par les contrôleurs. */
 export interface Context<Params = RouteParams> {
   readonly request: IncomingMessage;
   readonly params: Params;
@@ -33,13 +27,19 @@ export interface Context<Params = RouteParams> {
   readonly route: ResolvedRoute;
   /** Génère l'URL d'une route nommée, version comprise. */
   readonly url: (name: string, params?: UrlParams) => string;
+  /** Rempli par les middlewares (ex. utilisateur connecté). */
+  readonly state: RequestState;
 }
 
-/**
- * Un contrôleur reçoit le contexte et renvoie la donnée à répondre.
- * Pour l'instant : une valeur est envoyée en JSON (200), `undefined` donne un 204.
- */
+/** Renvoie la donnée à répondre (JSON 200), ou `undefined` (204). */
 export type Controller<Params = RouteParams> = (context: Context<Params>) => unknown;
 
-/** Un middleware reçoit le même contexte qu'un contrôleur, et la suite de la chaîne. */
-export type Middleware = (context: Context, next: () => Promise<unknown>) => unknown;
+/** En 404/405 : `route` est `undefined`, `params` est vide. */
+export interface MiddlewareContext extends Omit<Context, 'route'> {
+  readonly route: ResolvedRoute | undefined;
+}
+
+export type Next = () => Promise<unknown>;
+
+/** Appelle `next()` pour continuer, ou renvoie une valeur pour répondre directement. */
+export type Middleware = (context: MiddlewareContext, next: Next) => unknown;
