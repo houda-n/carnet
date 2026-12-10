@@ -22,6 +22,8 @@ export interface FrameworkConfig {
     readonly maxBytes: number;
     readonly allowedTypes: readonly string[];
   };
+  /** Taille maximale du corps JSON, en octets. */
+  readonly body: { readonly maxBytes: number };
 }
 
 export class ConfigError extends Error {
@@ -97,6 +99,7 @@ export function validateConfig(input: unknown): FrameworkConfig {
   const api = readSection(input, 'api');
   // j'ajoute la config de l'upload ...
   const upload = readSection(input, 'upload');
+  const body = readSection(input, 'body');
 
   const jwtSecret = readString(auth, 'auth', 'jwtSecret');
   if (jwtSecret.length < 32) {
@@ -127,6 +130,9 @@ export function validateConfig(input: unknown): FrameworkConfig {
       // je limite la taille entre 1 octet et 1 go
       maxBytes: readInt(upload, 'upload', 'maxBytes', 1, 1_073_741_824),
       allowedTypes: readList(upload, 'upload', 'allowedTypes'),
+    }),
+    body: Object.freeze({
+      maxBytes: readInt(body, 'body', 'maxBytes', 1, 1_073_741_824),
     }),
   });
 }

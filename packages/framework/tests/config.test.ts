@@ -64,6 +64,8 @@ describe('validateConfig', () => {
     ['une section api absente', { ...validConfig(), api: undefined }, 'api'],
     ['une version par défaut absente', { ...validConfig(), api: {} }, 'api.defaultVersion'],
     ['une version par défaut mal formée', { ...validConfig(), api: { defaultVersion: '1' } }, 'api.defaultVersion'],
+    ['une section body absente', { ...validConfig(), body: undefined }, 'body'],
+    ['une taille de corps nulle', { ...validConfig(), body: { maxBytes: 0 } }, 'body.maxBytes'],
   
       // je vérifie que chaque mauvaise valeur de l'upload empêche le démarrage
     ['une section upload absente', { ...validConfig(), upload: undefined }, 'upload'],

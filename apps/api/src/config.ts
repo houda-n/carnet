@@ -26,4 +26,7 @@ export const config = {
     maxBytes: env['UPLOAD_MAX_BYTES'] ?? '5242880',
     allowedTypes: env['UPLOAD_ALLOWED_TYPES'] ?? 'image/jpeg,image/png,image/webp',
   },
+  body: {
+    maxBytes: env['BODY_MAX_BYTES'] ?? '1048576',
+  },
 };

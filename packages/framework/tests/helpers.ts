@@ -9,6 +9,7 @@ export const validConfig = () => ({
   api: { defaultVersion: 'v1' },
   // j'ajoute une config d'upload valide pour que tous les tests puissent démarrer
   upload: { directory: './uploads-test', maxBytes: 1_000_000, allowedTypes: ['image/png', 'image/jpeg'] },
+  body: { maxBytes: 1_000_000 },
 });
 
 /** Port réel attribué par l'OS quand on écoute sur le port 0. */
