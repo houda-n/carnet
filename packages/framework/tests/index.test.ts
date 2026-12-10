@@ -11,5 +11,7 @@ describe('API publique', () => {
     expect(framework.Route).toBeTypeOf('function');
     expect(framework.PendingRoute).toBeTypeOf('function');
     expect(framework.RoutingError).toBeTypeOf('function');
+    expect(framework.runPipeline).toBeTypeOf('function');
+    expect(framework.PipelineError).toBeTypeOf('function');
   });
 });
