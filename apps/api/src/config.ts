@@ -20,4 +20,10 @@ export const config = {
   api: {
     defaultVersion: env['API_DEFAULT_VERSION'] ?? 'v1',
   },
+  // je lis la config de l'upload depuis les variables d'environnement
+  upload: {
+    directory: env['UPLOAD_DIR'] ?? './uploads',
+    maxBytes: env['UPLOAD_MAX_BYTES'] ?? '5242880',
+    allowedTypes: env['UPLOAD_ALLOWED_TYPES'] ?? 'image/jpeg,image/png,image/webp',
+  },
 };

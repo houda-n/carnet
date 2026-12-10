@@ -14,3 +14,6 @@ export type {
 export { Route, PendingRoute, type GroupOptions } from './routing/Route.ts';
 export { RoutingError } from './routing/pattern.ts';
 export type { HttpMethod } from './routing/Router.ts';
+export { resolveInside } from './files/safe-path.ts';
+export { sendFile } from './files/serve.ts';
+export { saveUpload, type UploadOptions, type UploadedFile } from './files/upload.ts';

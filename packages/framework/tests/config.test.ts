@@ -25,6 +25,15 @@ describe('validateConfig', () => {
     expect(config.server.port).toBe(8080);
   });
 
+  // je vérifie qu'une liste écrite en chaîne dans le env devient une vraie liste
+  it('transforme une liste fournie en chaîne (variable d’environnement)', () => {
+    const upload = { directory: '/data', maxBytes: '5242880', allowedTypes: 'image/png, image/jpeg' };
+    const config = validateConfig({ ...validConfig(), upload });
+    expect(config.upload).toEqual({ directory: '/data', maxBytes: 5_242_880, allowedTypes: ['image/png', 'image/jpeg'] });
+    expect(Object.isFrozen(config.upload.allowedTypes)).toBe(true);
+  });
+
+
   it('nomme la valeur fautive dans le message', () => {
     const input = { ...validConfig(), database: {} };
     expect(() => validateConfig(input)).toThrowError('Configuration invalide : "database.url" est requis');
@@ -55,6 +64,35 @@ describe('validateConfig', () => {
     ['une section api absente', { ...validConfig(), api: undefined }, 'api'],
     ['une version par défaut absente', { ...validConfig(), api: {} }, 'api.defaultVersion'],
     ['une version par défaut mal formée', { ...validConfig(), api: { defaultVersion: '1' } }, 'api.defaultVersion'],
+  
+      // je vérifie que chaque mauvaise valeur de l'upload empêche le démarrage
+    ['une section upload absente', { ...validConfig(), upload: undefined }, 'upload'],
+    [
+      'un répertoire de stockage vide',
+      { ...validConfig(), upload: { directory: '', maxBytes: 10, allowedTypes: ['image/png'] } },
+      'upload.directory',
+    ],
+    [
+      'une taille maximale nulle',
+      { ...validConfig(), upload: { directory: '/data', maxBytes: 0, allowedTypes: ['image/png'] } },
+      'upload.maxBytes',
+    ],
+    [
+      'une liste de types vide',
+      { ...validConfig(), upload: { directory: '/data', maxBytes: 10, allowedTypes: [] } },
+      'upload.allowedTypes',
+    ],
+    [
+      'un type vide dans la liste',
+      { ...validConfig(), upload: { directory: '/data', maxBytes: 10, allowedTypes: 'image/png,' } },
+      'upload.allowedTypes',
+    ],
+    [
+      'des types qui ne sont pas une liste',
+      { ...validConfig(), upload: { directory: '/data', maxBytes: 10, allowedTypes: 42 } },
+      'upload.allowedTypes',
+    ],
+    
   ])('refuse %s', (_label, input, key) => {
     expectConfigError(input, key);
   });
