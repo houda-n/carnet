@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { ConfigError } from '../src/config/config.ts';
 import type { Middleware } from '../src/http/context.ts';
 import { HttpError } from '../src/http/errors.ts';
+import { stateKey } from '../src/http/state.ts';
 import { Kernel, readTarget } from '../src/kernel/Kernel.ts';
 import { Route } from '../src/routing/Route.ts';
 import { RoutingError } from '../src/routing/pattern.ts';
@@ -331,5 +332,45 @@ describe('Kernel — envoi de la réponse', () => {
     const response = await request('/v1/bigint');
     expect(response.status).toBe(500);
     expect((await response.json()).error.code).toBe('INTERNAL_ERROR');
+  });
+});
+
+describe('Kernel — état de la requête', () => {
+  const currentUser = stateKey<{ readonly id: number }>('user');
+
+  /** Faux middleware d'auth : lit l'en-tête, range l'utilisateur, ou refuse. */
+  const auth: Middleware = (context, next) => {
+    const id = Number(context.request.headers['x-user-id']);
+    if (!Number.isInteger(id)) {
+      throw new HttpError(401, 'UNAUTHORIZED', 'Non connecté');
+    }
+    context.state.set(currentUser, { id });
+    return next();
+  };
+
+  it('transmet au contrôleur ce que les middlewares ont rangé', async () => {
+    Route.group({ middleware: [auth] }, () => {
+      Route.get('/me', ({ state }) => ({ id: state.require(currentUser).id }));
+    });
+    const request = await serve();
+    expect(await (await request('/v1/me', { headers: { 'x-user-id': '12' } })).json()).toEqual({ id: 12 });
+    expect((await request('/v1/me')).status).toBe(401);
+  });
+
+  it('donne un état vide à chaque requête', async () => {
+    Route.get('/count', ({ state }) => {
+      const seen = state.has(currentUser);
+      state.set(currentUser, { id: 1 });
+      return { seen };
+    });
+    const request = await serve();
+    expect(await (await request('/v1/count')).json()).toEqual({ seen: false });
+    expect(await (await request('/v1/count')).json()).toEqual({ seen: false });
+  });
+
+  it('répond 500 si le contrôleur exige un état qu’aucun middleware n’a rempli', async () => {
+    Route.get('/forgot', ({ state }) => state.require(currentUser));
+    const request = await serve();
+    expect((await request('/v1/forgot')).status).toBe(500);
   });
 });

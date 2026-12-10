@@ -3,6 +3,7 @@ import { validateConfig, type FrameworkConfig } from '../config/config.ts';
 import type { Context, Middleware, MiddlewareContext } from '../http/context.ts';
 import { HttpError, toErrorResponse } from '../http/errors.ts';
 import { runPipeline } from '../http/pipeline.ts';
+import { RequestState } from '../http/state.ts';
 import { Route } from '../routing/Route.ts';
 import { Router, type Resolution } from '../routing/Router.ts';
 
@@ -13,12 +14,7 @@ export interface RequestTarget {
   readonly query: URLSearchParams;
 }
 
-/**
- * Analyse `request.url` avec la classe URL (séance 4). `request.url` est relatif
- * (`/users?email=a%40b.fr`), d'où la base obligatoire.
- * `pathname` reste encodé : le routeur décode chaque segment séparément, un `%2F` reste donc dans son segment.
- * Une URL impossible à analyser donne un chemin vide, que le routeur ne fait correspondre à rien (404).
- */
+/** Analyse `request.url` (relatif, d'où la base). Le chemin reste encodé ; URL invalide → chemin vide (404). */
 export function readTarget(method: string | undefined, url: string | undefined): RequestTarget {
   const parsed = URL.parse(url ?? '/', 'http://localhost');
   return {
@@ -31,14 +27,13 @@ export function readTarget(method: string | undefined, url: string | undefined):
 const JSON_TYPE = 'application/json; charset=utf-8';
 
 function sendJson(res: ServerResponse, status: number, headers: Readonly<Record<string, string>>, body: unknown): void {
-  // Sérialiser AVANT d'écrire les en-têtes : si la valeur n'est pas sérialisable (BigInt, référence circulaire),
-  // l'erreur est levée alors que rien n'est encore parti, et une réponse 500 propre reste possible.
+  // Sérialiser avant writeHead : une erreur (BigInt…) peut encore donner un 500.
   const payload = JSON.stringify(body);
   res.writeHead(status, { ...headers, 'content-type': JSON_TYPE });
   res.end(payload);
 }
 
-/** Erreur à lever quand le routeur n'a pas trouvé de route (404) ou pas pour cette méthode (405). */
+/** 404 ou 405 selon la résolution. */
 function routingError(resolution: Exclude<Resolution, { kind: 'found' }>, method: string, path: string): HttpError {
   if (resolution.kind === 'not-found') {
     return new HttpError(404, 'NOT_FOUND', `Aucune route pour ${method} ${path}`);
@@ -52,24 +47,18 @@ function routingError(resolution: Exclude<Resolution, { kind: 'found' }>, method
   );
 }
 
-/**
- * Cycle de vie de l'application : validation de la config, enregistrement des routes,
- * middlewares globaux, démarrage, arrêt gracieux. À compléter : base de données.
- */
+/** Cycle de vie : config, routes, middlewares globaux, démarrage, arrêt. */
 export class Kernel {
   readonly config: FrameworkConfig;
   private server: Server | undefined;
   readonly #middlewares: Middleware[] = [];
 
   constructor(config: unknown) {
-    // Refuse de construire le kernel si la configuration est absente ou incohérente.
+    // Refuse de démarrer avec une config invalide.
     this.config = validateConfig(config);
   }
 
-  /**
-   * Ajoute des middlewares globaux : ils s'exécutent pour toutes les requêtes, avant ceux des groupes
-   * et des routes, y compris quand aucune route ne correspond (404, 405).
-   */
+  /** Middlewares globaux : avant groupes et routes, même en 404/405. */
   use(...middlewares: readonly Middleware[]): this {
     this.#middlewares.push(...middlewares);
     return this;
@@ -79,7 +68,7 @@ export class Kernel {
     if (this.server !== undefined) {
       throw new Error('Le serveur est déjà démarré');
     }
-    // Les routes du registre sont compilées ici : un doublon empêche le démarrage.
+    // Un doublon de route empêche le démarrage.
     const router = new Router(Route.definitions(), this.config.api.defaultVersion);
     const server = createServer((req, res) => {
       void this.handle(router, req, res);
@@ -110,10 +99,7 @@ export class Kernel {
     });
   }
 
-  /**
-   * Ne rejette jamais : toute erreur, synchrone ou asynchrone, devient une réponse au format unique.
-   * C'est le seul endroit qui écrit la réponse : elle part donc une seule fois.
-   */
+  /** Seul endroit qui écrit la réponse ; ne rejette jamais. */
   private async handle(router: Router, req: IncomingMessage, res: ServerResponse): Promise<void> {
     try {
       const result = await this.dispatch(router, req);
@@ -128,15 +114,22 @@ export class Kernel {
     }
   }
 
-  /** Résout la route, puis exécute middlewares globaux → groupes → route → contrôleur. */
+  /** Globaux → groupes → route → contrôleur. */
   private dispatch(router: Router, req: IncomingMessage): Promise<unknown> {
     const { method, path, query } = readTarget(req.method, req.url);
     const resolution = router.resolve(method, path);
     const url = (name: string, params?: Readonly<Record<string, string | number>>): string => router.url(name, params);
 
     if (resolution.kind !== 'found') {
-      // Les middlewares globaux s'exécutent quand même (journalisation, CORS…), puis le 404 ou le 405 est levé.
-      const context: MiddlewareContext = { request: req, params: {}, query, route: undefined, url };
+      // Les globaux tournent aussi (logger, CORS…), puis 404/405.
+      const context: MiddlewareContext = {
+        request: req,
+        params: {},
+        query,
+        route: undefined,
+        url,
+        state: new RequestState(),
+      };
       return runPipeline(this.#middlewares, context, () => {
         throw routingError(resolution, method, path);
       });
@@ -149,6 +142,7 @@ export class Kernel {
       query,
       route: { name: route.name, version: route.version, path: route.path },
       url,
+      state: new RequestState(),
     };
     return runPipeline([...this.#middlewares, ...route.middlewares], context, () => route.controller.handle(context));
   }

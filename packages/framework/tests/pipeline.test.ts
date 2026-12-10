@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { Middleware, MiddlewareContext } from '../src/http/context.ts';
 import { PipelineError, runPipeline } from '../src/http/pipeline.ts';
+import { RequestState } from '../src/http/state.ts';
 
 const context: MiddlewareContext = {
   request: {} as MiddlewareContext['request'],
@@ -8,6 +9,7 @@ const context: MiddlewareContext = {
   query: new URLSearchParams(),
   route: undefined,
   url: () => '/',
+  state: new RequestState(),
 };
 
 /** Middleware qui note son passage avant et après `next()`. */
