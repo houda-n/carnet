@@ -1,4 +1,5 @@
 import type { IncomingMessage } from 'node:http';
+import type { HttpResponse } from './response.ts';
 import type { RequestState } from './state.ts';
 
 /** Ex. `{ userId: 42 }`. */
@@ -31,7 +32,7 @@ export interface Context<Params = RouteParams> {
   readonly state: RequestState;
 }
 
-/** Renvoie la donnée à répondre (JSON 200), ou `undefined` (204). */
+/** Renvoie JSON 200, undefined 204 ou HttpResponse (autre format) */
 export type Controller<Params = RouteParams> = (context: Context<Params>) => unknown;
 
 /** En 404/405 : `route` est `undefined`, `params` est vide. */
@@ -39,7 +40,7 @@ export interface MiddlewareContext extends Omit<Context, 'route'> {
   readonly route: ResolvedRoute | undefined;
 }
 
-export type Next = () => Promise<unknown>;
+export type Next = () => Promise<HttpResponse>;
 
 /** Appelle `next()` pour continuer, ou renvoie une valeur pour répondre directement. */
 export type Middleware = (context: MiddlewareContext, next: Next) => unknown;

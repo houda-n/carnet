@@ -1,8 +1,11 @@
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
+import { Readable } from 'node:stream';
+import { pipeline } from 'node:stream/promises';
 import { validateConfig, type FrameworkConfig } from '../config/config.ts';
 import type { Context, Middleware, MiddlewareContext } from '../http/context.ts';
 import { HttpError, toErrorResponse } from '../http/errors.ts';
 import { runPipeline } from '../http/pipeline.ts';
+import { json, type HttpResponse } from '../http/response.ts';
 import { RequestState } from '../http/state.ts';
 import { Route } from '../routing/Route.ts';
 import { Router, type Resolution } from '../routing/Router.ts';
@@ -24,13 +27,13 @@ export function readTarget(method: string | undefined, url: string | undefined):
   };
 }
 
-const JSON_TYPE = 'application/json; charset=utf-8';
-
-function sendJson(res: ServerResponse, status: number, headers: Readonly<Record<string, string>>, body: unknown): void {
-  // Sérialiser avant writeHead : une erreur (BigInt…) peut encore donner un 500.
-  const payload = JSON.stringify(body);
-  res.writeHead(status, { ...headers, 'content-type': JSON_TYPE });
-  res.end(payload);
+async function send(res: ServerResponse, response: HttpResponse): Promise<void> {
+  res.writeHead(response.status, response.headers);
+  if (response.body instanceof Readable) {
+    await pipeline(response.body, res);
+    return;
+  }
+  res.end(response.body);
 }
 
 /** 404 ou 405 selon la résolution. */
@@ -102,20 +105,20 @@ export class Kernel {
   /** Seul endroit qui écrit la réponse ; ne rejette jamais. */
   private async handle(router: Router, req: IncomingMessage, res: ServerResponse): Promise<void> {
     try {
-      const result = await this.dispatch(router, req);
-      if (result === undefined) {
-        res.writeHead(204).end();
+      await send(res, await this.dispatch(router, req));
+    } catch (error) {
+      if (res.headersSent) {
+        // Erreur pendant un flux déjà commencé : impossible d'envoyer une autre réponse.
+        res.destroy();
         return;
       }
-      sendJson(res, 200, {}, result);
-    } catch (error) {
       const { status, headers, body } = toErrorResponse(error, this.config.env !== 'production');
-      sendJson(res, status, headers, body);
+      await send(res, json(body, status).setHeaders(headers));
     }
   }
 
   /** Globaux → groupes → route → contrôleur. */
-  private dispatch(router: Router, req: IncomingMessage): Promise<unknown> {
+  private dispatch(router: Router, req: IncomingMessage): Promise<HttpResponse> {
     const { method, path, query } = readTarget(req.method, req.url);
     const resolution = router.resolve(method, path);
     const url = (name: string, params?: Readonly<Record<string, string | number>>): string => router.url(name, params);

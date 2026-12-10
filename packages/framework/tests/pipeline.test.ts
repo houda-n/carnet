@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { Middleware, MiddlewareContext } from '../src/http/context.ts';
 import { PipelineError, runPipeline } from '../src/http/pipeline.ts';
+import type { HttpResponse } from '../src/http/response.ts';
 import { RequestState } from '../src/http/state.ts';
 
 const context: MiddlewareContext = {
@@ -11,6 +12,9 @@ const context: MiddlewareContext = {
   url: () => '/',
   state: new RequestState(),
 };
+
+/** Donnée JSON contenue dans la réponse. */
+const dataOf = (response: HttpResponse): unknown => JSON.parse(String(response.body));
 
 /** Middleware qui note son passage avant et après `next()`. */
 const trace =
@@ -29,7 +33,7 @@ describe('runPipeline — ordre en oignon', () => {
       log.push('contrôleur');
       return 'résultat';
     });
-    expect(result).toBe('résultat');
+    expect(dataOf(result)).toBe('résultat');
     expect(log).toEqual([
       'global avant',
       'groupe avant',
@@ -42,7 +46,7 @@ describe('runPipeline — ordre en oignon', () => {
   });
 
   it('appelle directement la fin de chaîne sans middleware', async () => {
-    expect(await runPipeline([], context, () => 42)).toBe(42);
+    expect(dataOf(await runPipeline([], context, () => 42))).toBe(42);
   });
 
   it('transmet le même contexte à tous les maillons', async () => {
@@ -55,9 +59,17 @@ describe('runPipeline — ordre en oignon', () => {
     expect(seen).toEqual([context, context]);
   });
 
-  it('laisse un middleware transformer le résultat au retour de next()', async () => {
-    const wrap: Middleware = async (_context, next) => ({ data: await next() });
-    expect(await runPipeline([wrap], context, () => [1, 2])).toEqual({ data: [1, 2] });
+  it('laisse un middleware modifier la réponse au retour de next()', async () => {
+    const tag: Middleware = async (_context, next) => (await next()).setHeader('X-Tag', 'oui');
+    const response = await runPipeline([tag], context, () => [1, 2]);
+    expect(response.headers['x-tag']).toBe('oui');
+    expect(dataOf(response)).toEqual([1, 2]);
+  });
+
+  it('renvoie un 204 sans corps quand rien n’est renvoyé', async () => {
+    const response = await runPipeline([], context, () => undefined);
+    expect(response.status).toBe(204);
+    expect(response.body).toBeUndefined();
   });
 });
 
@@ -68,7 +80,7 @@ describe('runPipeline — robustesse', () => {
     const result = await runPipeline([trace(log, 'global'), cache, trace(log, 'route')], context, () => {
       log.push('contrôleur');
     });
-    expect(result).toBe('depuis le cache');
+    expect(dataOf(result)).toBe('depuis le cache');
     expect(log).toEqual(['global avant', 'global après']);
   });
 
@@ -91,7 +103,7 @@ describe('runPipeline — robustesse', () => {
     const result = await runPipeline([rescue], context, () => {
       throw new Error('contrôleur');
     });
-    expect(result).toEqual({ rattrapé: 'contrôleur' });
+    expect(dataOf(result)).toEqual({ rattrapé: 'contrôleur' });
   });
 
   it('une erreur synchrone dans un middleware devient une promesse rejetée', async () => {
@@ -134,7 +146,7 @@ describe('runPipeline — robustesse', () => {
     const result = await runPipeline([careless], context, () => {
       throw new Error('ignorée');
     });
-    expect(result).toBe('réponse immédiate');
+    expect(dataOf(result)).toBe('réponse immédiate');
     await new Promise((resolve) => setTimeout(resolve, 5));
   });
 });
