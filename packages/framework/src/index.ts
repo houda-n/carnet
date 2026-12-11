@@ -42,3 +42,4 @@ export { logger, type LoggerOptions } from './middlewares/logger.ts';
 export { cors, type CorsOptions } from './middlewares/cors.ts';
 export { rateLimit, type RateLimit, type RateLimitOptions } from './middlewares/rate-limit.ts';
 export { compression, type CompressionOptions } from './middlewares/compression.ts';
+export { escapeHtml } from './http/escape.ts';
