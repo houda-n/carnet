@@ -1,6 +1,8 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import { ConfigError } from '../src/config/config.ts';
+import type { Middleware } from '../src/http/context.ts';
 import { HttpError } from '../src/http/errors.ts';
+import { stateKey } from '../src/http/state.ts';
 import { Kernel, readTarget } from '../src/kernel/Kernel.ts';
 import { Route } from '../src/routing/Route.ts';
 import { RoutingError } from '../src/routing/pattern.ts';
@@ -199,5 +201,176 @@ describe('Kernel — erreurs des contrôleurs', () => {
     const response = await request('/v1/boom');
     expect(response.status).toBe(500);
     expect(await response.json()).toEqual({ error: { code: 'INTERNAL_ERROR', message: 'Erreur interne du serveur' } });
+  });
+});
+
+describe('Kernel — pipeline de middlewares', () => {
+  /** Middleware qui note son passage avant et après `next()`. */
+  const trace =
+    (log: string[], name: string): Middleware =>
+    async (_context, next) => {
+      log.push(`${name} avant`);
+      const result = await next();
+      log.push(`${name} après`);
+      return result;
+    };
+
+  it('exécute global, puis groupes (externe vers interne), puis route, puis le contrôleur', async () => {
+    const log: string[] = [];
+    Route.group({ prefix: '/admin', middleware: [trace(log, 'groupe externe')] }, () => {
+      Route.group({ middleware: [trace(log, 'groupe interne')] }, () => {
+        Route.get('/stats', () => {
+          log.push('contrôleur');
+          return { ok: true };
+        }).middleware(trace(log, 'route'));
+      });
+    });
+    const kernel = makeKernel();
+    expect(kernel.use(trace(log, 'global 1'), trace(log, 'global 2'))).toBe(kernel);
+    const server = await kernel.start();
+    const response = await fetch(`http://127.0.0.1:${portOf(server)}/v1/admin/stats`);
+    expect(await response.json()).toEqual({ ok: true });
+    expect(log).toEqual([
+      'global 1 avant',
+      'global 2 avant',
+      'groupe externe avant',
+      'groupe interne avant',
+      'route avant',
+      'contrôleur',
+      'route après',
+      'groupe interne après',
+      'groupe externe après',
+      'global 2 après',
+      'global 1 après',
+    ]);
+  });
+
+  it('exécute les middlewares globaux même sans route, sans route résolue ni paramètres', async () => {
+    const seen: unknown[] = [];
+    const kernel = makeKernel().use(async (context, next) => {
+      seen.push({ route: context.route, params: context.params, path: context.request.url });
+      return next();
+    });
+    Route.get('/users', () => []);
+    const server = await kernel.start();
+    const base = `http://127.0.0.1:${portOf(server)}`;
+    expect((await fetch(`${base}/inconnu`)).status).toBe(404);
+    expect((await fetch(`${base}/v1/users`, { method: 'POST' })).status).toBe(405);
+    expect(seen).toEqual([
+      { route: undefined, params: {}, path: '/inconnu' },
+      { route: undefined, params: {}, path: '/v1/users' },
+    ]);
+  });
+
+  it('donne au middleware de route la route résolue et ses paramètres', async () => {
+    let seen: unknown;
+    Route.get('/users/{id}', () => 'ok')
+      .name('users.show')
+      .middleware((context, next) => {
+        seen = { route: context.route, params: context.params };
+        return next();
+      });
+    const request = await serve();
+    await request('/v1/users/7');
+    expect(seen).toEqual({
+      route: { name: 'users.show', version: 'v1', path: '/v1/users/{id}' },
+      params: { id: '7' },
+    });
+  });
+
+  it('un middleware peut répondre sans appeler le contrôleur', async () => {
+    let called = false;
+    Route.get('/secret', () => {
+      called = true;
+      return 'secret';
+    }).middleware(() => {
+      throw new HttpError(401, 'UNAUTHORIZED', 'Jeton manquant');
+    });
+    Route.get('/cached', () => 'frais').middleware(() => ({ depuis: 'cache' }));
+    const request = await serve();
+    const denied = await request('/v1/secret');
+    expect(denied.status).toBe(401);
+    expect(await denied.json()).toEqual({ error: { code: 'UNAUTHORIZED', message: 'Jeton manquant' } });
+    expect(await (await request('/v1/cached')).json()).toEqual({ depuis: 'cache' });
+    expect(called).toBe(false);
+  });
+
+  it('une erreur levée après next() donne une réponse d’erreur, et une seule', async () => {
+    Route.get('/after', () => 'ok').middleware(async (_context, next) => {
+      await next();
+      throw new HttpError(409, 'CONFLICT', 'Après le contrôleur');
+    });
+    const request = await serve();
+    const response = await request('/v1/after');
+    expect(response.status).toBe(409);
+    expect(await response.json()).toEqual({ error: { code: 'CONFLICT', message: 'Après le contrôleur' } });
+  });
+
+  it('un second appel à next() donne une erreur 500, sans exécuter deux fois le contrôleur', async () => {
+    let calls = 0;
+    Route.get('/twice', () => {
+      calls += 1;
+      return 'ok';
+    }).middleware(async (_context, next) => {
+      await next();
+      return next();
+    });
+    const request = await serve();
+    const response = await request('/v1/twice');
+    expect(response.status).toBe(500);
+    expect(await response.json()).toEqual({
+      error: { code: 'INTERNAL_ERROR', message: 'next() a été appelé plusieurs fois dans le même middleware' },
+    });
+    expect(calls).toBe(1);
+  });
+});
+
+describe('Kernel — envoi de la réponse', () => {
+  it('répond 500 proprement si le résultat n’est pas sérialisable en JSON', async () => {
+    Route.get('/bigint', () => ({ total: 10n }));
+    const request = await serve();
+    const response = await request('/v1/bigint');
+    expect(response.status).toBe(500);
+    expect((await response.json()).error.code).toBe('INTERNAL_ERROR');
+  });
+});
+
+describe('Kernel — état de la requête', () => {
+  const currentUser = stateKey<{ readonly id: number }>('user');
+
+  /** Faux middleware d'auth : lit l'en-tête, range l'utilisateur, ou refuse. */
+  const auth: Middleware = (context, next) => {
+    const id = Number(context.request.headers['x-user-id']);
+    if (!Number.isInteger(id)) {
+      throw new HttpError(401, 'UNAUTHORIZED', 'Non connecté');
+    }
+    context.state.set(currentUser, { id });
+    return next();
+  };
+
+  it('transmet au contrôleur ce que les middlewares ont rangé', async () => {
+    Route.group({ middleware: [auth] }, () => {
+      Route.get('/me', ({ state }) => ({ id: state.require(currentUser).id }));
+    });
+    const request = await serve();
+    expect(await (await request('/v1/me', { headers: { 'x-user-id': '12' } })).json()).toEqual({ id: 12 });
+    expect((await request('/v1/me')).status).toBe(401);
+  });
+
+  it('donne un état vide à chaque requête', async () => {
+    Route.get('/count', ({ state }) => {
+      const seen = state.has(currentUser);
+      state.set(currentUser, { id: 1 });
+      return { seen };
+    });
+    const request = await serve();
+    expect(await (await request('/v1/count')).json()).toEqual({ seen: false });
+    expect(await (await request('/v1/count')).json()).toEqual({ seen: false });
+  });
+
+  it('répond 500 si le contrôleur exige un état qu’aucun middleware n’a rempli', async () => {
+    Route.get('/forgot', ({ state }) => state.require(currentUser));
+    const request = await serve();
+    expect((await request('/v1/forgot')).status).toBe(500);
   });
 });

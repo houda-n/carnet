@@ -15,6 +15,24 @@ export interface FrameworkConfig {
   };
   /** Version appliquée aux routes déclarées sans version : `/users` devient `/v1/users`. */
   readonly api: { readonly defaultVersion: string };
+  
+    // j'ajoute la config de l'upload avec le dossier de stockage la taille max en octets et les types autorisés
+  readonly upload: {
+    readonly directory: string;
+    readonly maxBytes: number;
+    readonly allowedTypes: readonly string[];
+  };
+  /** Taille maximale du corps JSON */
+  readonly body: { readonly maxBytes: number };
+  /** Journal des requêtes activé ou non. */
+  readonly logger: { readonly enabled: boolean };
+  /** Ajoutés à chaque réponse, erreurs comprises */
+  readonly securityHeaders: Readonly<Record<string, string>>;
+  readonly cors: { readonly enabled: boolean; readonly origins: readonly string[] };
+  /** Limite par défaut : "max" requêtes par IP sur "windowSeconds" secondes. */
+  readonly rateLimit: { readonly max: number; readonly windowSeconds: number };
+  /** Compression gzip au-dessus de `minBytes` octets. */
+  readonly compression: { readonly enabled: boolean; readonly minBytes: number };
 }
 
 export class ConfigError extends Error {
@@ -62,6 +80,46 @@ function readInt(section: Section, path: string, key: string, min: number, max: 
   return value;
 }
 
+function readBoolean(section: Section, path: string, key: string): boolean {
+  const raw = section[key];
+  // Accepte aussi "true"/"false" venant des variables d'environnement.
+  const value = raw === 'true' ? true : raw === 'false' ? false : raw;
+  if (typeof value !== 'boolean') {
+    throw new ConfigError(`${path}.${key}`, 'doit valoir true ou false');
+  }
+  return value;
+}
+
+const HEADER_NAME = /^[!#$%&'*+.^_`|~0-9a-z-]+$/i;
+
+function readHeaders(root: Section, key: string): Readonly<Record<string, string>> {
+  const section = readSection(root, key);
+  const headers: Record<string, string> = {};
+  for (const [name, value] of Object.entries(section)) {
+    if (!HEADER_NAME.test(name)) {
+      throw new ConfigError(`${key}.${name}`, "n'est pas un nom d'en-tête valide");
+    }
+    // Un retour à la ligne permettrait d'injecter d'autres en-têtes.
+    if (typeof value !== 'string' || value.trim() === '' || /[\r\n]/.test(value)) {
+      throw new ConfigError(`${key}.${name}`, 'doit être une valeur non vide sur une ligne');
+    }
+    headers[name.toLowerCase()] = value;
+  }
+  return Object.freeze(headers);
+}
+
+// je lis une liste dans la config et je la renvoie figée
+function readList(section: Section, path: string, key: string): readonly string[] {
+  const raw = section[key];
+  // une variable d'environnement est toujours une chaîne donc je la découpe sur les virgules
+  const value = typeof raw === 'string' ? raw.split(',').map((item) => item.trim()) : raw;
+  // je refuse une liste vide ou qui contient un élément vide
+  if (!Array.isArray(value) || value.length === 0 || !value.every((item) => typeof item === 'string' && item !== '')) {
+    throw new ConfigError(`${path}.${key}`, 'doit être une liste non vide');
+  }
+  return Object.freeze([...value]);
+}
+
 /** Valide une configuration de forme inconnue et renvoie une configuration typée et figée. */
 export function validateConfig(input: unknown): FrameworkConfig {
   if (!isRecord(input)) {
@@ -76,6 +134,13 @@ export function validateConfig(input: unknown): FrameworkConfig {
   const database = readSection(input, 'database');
   const auth = readSection(input, 'auth');
   const api = readSection(input, 'api');
+  // j'ajoute la config de l'upload ...
+  const upload = readSection(input, 'upload');
+  const body = readSection(input, 'body');
+  const logger = readSection(input, 'logger');
+  const cors = readSection(input, 'cors');
+  const rateLimit = readSection(input, 'rateLimit');
+  const compression = readSection(input, 'compression');
 
   const jwtSecret = readString(auth, 'auth', 'jwtSecret');
   if (jwtSecret.length < 32) {
@@ -101,5 +166,30 @@ export function validateConfig(input: unknown): FrameworkConfig {
       bcryptCost: readInt(auth, 'auth', 'bcryptCost', 4, 31),
     }),
     api: Object.freeze({ defaultVersion }),
+    upload: Object.freeze({
+      directory: readString(upload, 'upload', 'directory'),
+      // je limite la taille entre 1 octet et 1 go
+      maxBytes: readInt(upload, 'upload', 'maxBytes', 1, 1_073_741_824),
+      allowedTypes: readList(upload, 'upload', 'allowedTypes'),
+    }),
+    body: Object.freeze({
+      maxBytes: readInt(body, 'body', 'maxBytes', 1, 1_073_741_824),
+    }),
+    logger: Object.freeze({
+      enabled: readBoolean(logger, 'logger', 'enabled'),
+    }),
+    securityHeaders: readHeaders(input, 'securityHeaders'),
+    cors: Object.freeze({
+      enabled: readBoolean(cors, 'cors', 'enabled'),
+      origins: readList(cors, 'cors', 'origins'),
+    }),
+    rateLimit: Object.freeze({
+      max: readInt(rateLimit, 'rateLimit', 'max', 1, 1_000_000),
+      windowSeconds: readInt(rateLimit, 'rateLimit', 'windowSeconds', 1, 86_400),
+    }),
+    compression: Object.freeze({
+      enabled: readBoolean(compression, 'compression', 'enabled'),
+      minBytes: readInt(compression, 'compression', 'minBytes', 0, 1_073_741_824),
+    }),
   });
 }

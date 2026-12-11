@@ -1,8 +1,14 @@
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
+import { Readable } from 'node:stream';
+import { pipeline } from 'node:stream/promises';
 import { validateConfig, type FrameworkConfig } from '../config/config.ts';
+import type { Context, Middleware, MiddlewareContext } from '../http/context.ts';
 import { HttpError, toErrorResponse } from '../http/errors.ts';
+import { runPipeline } from '../http/pipeline.ts';
+import { json, type HttpResponse } from '../http/response.ts';
+import { RequestState } from '../http/state.ts';
 import { Route } from '../routing/Route.ts';
-import { Router } from '../routing/Router.ts';
+import { Router, type Resolution } from '../routing/Router.ts';
 
 /** Méthode, chemin brut et paramètres de requête d'une requête entrante. */
 export interface RequestTarget {
@@ -11,12 +17,7 @@ export interface RequestTarget {
   readonly query: URLSearchParams;
 }
 
-/**
- * Analyse `request.url` avec la classe URL (séance 4). `request.url` est relatif
- * (`/users?email=a%40b.fr`), d'où la base obligatoire.
- * `pathname` reste encodé : le routeur décode chaque segment séparément, un `%2F` reste donc dans son segment.
- * Une URL impossible à analyser donne un chemin vide, que le routeur ne fait correspondre à rien (404).
- */
+/** Analyse `request.url` (relatif, d'où la base). Le chemin reste encodé ; URL invalide → chemin vide (404). */
 export function readTarget(method: string | undefined, url: string | undefined): RequestTarget {
   const parsed = URL.parse(url ?? '/', 'http://localhost');
   return {
@@ -26,31 +27,59 @@ export function readTarget(method: string | undefined, url: string | undefined):
   };
 }
 
-const JSON_TYPE = 'application/json; charset=utf-8';
-
-function sendJson(res: ServerResponse, status: number, headers: Readonly<Record<string, string>>, body: unknown): void {
-  res.writeHead(status, { ...headers, 'content-type': JSON_TYPE });
-  res.end(JSON.stringify(body));
+/** Écrit la réponse ; les en-têtes de sécurité passent sous ceux de la réponse, qui peut les surcharger. */
+async function send(res: ServerResponse, response: HttpResponse, securityHeaders: Readonly<Record<string, string>>): Promise<void> {
+  res.writeHead(response.status, { ...securityHeaders, ...response.headers });
+  if (response.body instanceof Readable) {
+    await pipeline(response.body, res);
+    return;
+  }
+  res.end(response.body);
 }
 
-/**
- * Cycle de vie de l'application : validation de la config, enregistrement des routes,
- * démarrage, arrêt gracieux. À compléter : base de données, pipeline de middlewares.
- */
+/** 404 ou 405 selon la résolution. */
+function routingError(resolution: Exclude<Resolution, { kind: 'found' }>, method: string, path: string): HttpError {
+  if (resolution.kind === 'not-found') {
+    return new HttpError(404, 'NOT_FOUND', `Aucune route pour ${method} ${path}`);
+  }
+  return new HttpError(
+    405,
+    'METHOD_NOT_ALLOWED',
+    `Méthode ${method} non autorisée pour ${path}`,
+    { allowed: resolution.allow },
+    { allow: resolution.allow.join(', ') },
+  );
+}
+
+/** Cycle de vie : config, routes, middlewares globaux, démarrage, arrêt. */
 export class Kernel {
   readonly config: FrameworkConfig;
   private server: Server | undefined;
+  readonly #middlewares: Middleware[] = [];
+  readonly #onStop: (() => void)[] = [];
 
   constructor(config: unknown) {
-    // Refuse de construire le kernel si la configuration est absente ou incohérente.
+    // Refuse de démarrer avec une config invalide.
     this.config = validateConfig(config);
+  }
+
+  /** Middlewares globaux : avant groupes et routes, même en 404/405. */
+  use(...middlewares: readonly Middleware[]): this {
+    this.#middlewares.push(...middlewares);
+    return this;
+  }
+
+  /** Nettoyage exécuté par `stop()` (ex. minuteurs du rate limit). */
+  onStop(cleanup: () => void): this {
+    this.#onStop.push(cleanup);
+    return this;
   }
 
   async start(): Promise<Server> {
     if (this.server !== undefined) {
       throw new Error('Le serveur est déjà démarré');
     }
-    // Les routes du registre sont compilées ici : un doublon empêche le démarrage.
+    // Un doublon de route empêche le démarrage.
     const router = new Router(Route.definitions(), this.config.api.defaultVersion);
     const server = createServer((req, res) => {
       void this.handle(router, req, res);
@@ -68,6 +97,9 @@ export class Kernel {
 
   /** Arrêt gracieux : plus de nouvelles connexions, les requêtes en cours se terminent. */
   async stop(): Promise<void> {
+    for (const cleanup of this.#onStop) {
+      cleanup();
+    }
     const server = this.server;
     if (server === undefined) {
       return;
@@ -81,47 +113,51 @@ export class Kernel {
     });
   }
 
-  /** Ne rejette jamais : toute erreur, synchrone ou asynchrone, devient une réponse au format unique. */
+  /** Seul endroit qui écrit la réponse ; ne rejette jamais. */
   private async handle(router: Router, req: IncomingMessage, res: ServerResponse): Promise<void> {
     try {
-      const result = await this.dispatch(router, req);
-      if (result === undefined) {
-        res.writeHead(204).end();
+      await send(res, await this.dispatch(router, req), this.config.securityHeaders);
+    } catch (error) {
+      if (res.headersSent) {
+        // Erreur pendant un flux déjà commencé : impossible d'envoyer une autre réponse.
+        res.destroy();
         return;
       }
-      sendJson(res, 200, {}, result);
-    } catch (error) {
       const { status, headers, body } = toErrorResponse(error, this.config.env !== 'production');
-      sendJson(res, status, headers, body);
+      await send(res, json(body, status).setHeaders(headers), this.config.securityHeaders);
     }
   }
 
-  private dispatch(router: Router, req: IncomingMessage): unknown {
+  /** Globaux → groupes → route → contrôleur. */
+  private dispatch(router: Router, req: IncomingMessage): Promise<HttpResponse> {
     const { method, path, query } = readTarget(req.method, req.url);
     const resolution = router.resolve(method, path);
+    const url = (name: string, params?: Readonly<Record<string, string | number>>): string => router.url(name, params);
 
-    if (resolution.kind === 'not-found') {
-      throw new HttpError(404, 'NOT_FOUND', `Aucune route pour ${method} ${path}`);
-    }
-    if (resolution.kind === 'method-not-allowed') {
-      const allow = resolution.allow.join(', ');
-      throw new HttpError(
-        405,
-        'METHOD_NOT_ALLOWED',
-        `Méthode ${method} non autorisée pour ${path}`,
-        { allowed: resolution.allow },
-        { allow },
-      );
+    if (resolution.kind !== 'found') {
+      // Les globaux tournent aussi (logger, CORS…), puis 404/405.
+      const context: MiddlewareContext = {
+        request: req,
+        params: {},
+        query,
+        route: undefined,
+        url,
+        state: new RequestState(),
+      };
+      return runPipeline(this.#middlewares, context, () => {
+        throw routingError(resolution, method, path);
+      });
     }
 
     const { route, params } = resolution;
-    // Les middlewares de la route (route.middlewares) seront exécutés par le pipeline, prochaine étape.
-    return route.controller.handle({
+    const context: Context = {
       request: req,
       params,
       query,
       route: { name: route.name, version: route.version, path: route.path },
-      url: (name, urlParams) => router.url(name, urlParams),
-    });
+      url,
+      state: new RequestState(),
+    };
+    return runPipeline([...this.#middlewares, ...route.middlewares], context, () => route.controller.handle(context));
   }
 }

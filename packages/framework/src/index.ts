@@ -6,13 +6,41 @@ export type {
   Context,
   Controller,
   Middleware,
+  MiddlewareContext,
+  Next,
   ParamNames,
   ResolvedRoute,
   RouteParams,
   UrlParams,
 } from './http/context.ts';
+export { runPipeline, PipelineError } from './http/pipeline.ts';
+export {
+  HttpResponse,
+  json,
+  text,
+  html,
+  xml,
+  stream,
+  respond,
+  jsonSerializer,
+  eventStream,
+  formatEvent,
+  toResponse,
+  type ResponseBody,
+  type Serializer,
+  type ServerEvent,
+} from './http/response.ts';
+export { RequestState, stateKey, type StateKey } from './http/state.ts';
 export { Route, PendingRoute, type GroupOptions } from './routing/Route.ts';
 export { RoutingError } from './routing/pattern.ts';
 export type { HttpMethod } from './routing/Router.ts';
 export { hashPassword, verifyPassword } from './auth/password.ts';
 export { createToken, verifyToken, type TokenPayload } from './auth/token.ts';
+export { resolveInside } from './files/safe-path.ts';
+export { sendFile } from './files/serve.ts';
+export { saveUpload, type UploadOptions, type UploadedFile } from './files/upload.ts';
+export { jsonBody, requestBody, type BodyOptions } from './middlewares/body.ts';
+export { logger, type LoggerOptions } from './middlewares/logger.ts';
+export { cors, type CorsOptions } from './middlewares/cors.ts';
+export { rateLimit, type RateLimit, type RateLimitOptions } from './middlewares/rate-limit.ts';
+export { compression, type CompressionOptions } from './middlewares/compression.ts';
