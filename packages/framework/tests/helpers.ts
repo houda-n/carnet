@@ -11,6 +11,7 @@ export const validConfig = () => ({
   upload: { directory: './uploads-test', maxBytes: 1_000_000, allowedTypes: ['image/png', 'image/jpeg'] },
   body: { maxBytes: 1_000_000 },
   logger: { enabled: false },
+  securityHeaders: { 'X-Content-Type-Options': 'nosniff' },
 });
 
 /** Port réel attribué par l'OS quand on écoute sur le port 0. */
