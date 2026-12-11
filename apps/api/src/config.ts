@@ -29,4 +29,7 @@ export const config = {
   body: {
     maxBytes: env['BODY_MAX_BYTES'] ?? '1048576',
   },
+  logger: {
+    enabled: env['LOG_ENABLED'] ?? 'true',
+  },
 };

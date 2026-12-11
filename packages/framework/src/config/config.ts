@@ -22,8 +22,10 @@ export interface FrameworkConfig {
     readonly maxBytes: number;
     readonly allowedTypes: readonly string[];
   };
-  /** Taille maximale du corps JSON, en octets. */
+  /** Taille maximale du corps JSON */
   readonly body: { readonly maxBytes: number };
+  /** Journal des requêtes activé ou non. */
+  readonly logger: { readonly enabled: boolean };
 }
 
 export class ConfigError extends Error {
@@ -71,6 +73,16 @@ function readInt(section: Section, path: string, key: string, min: number, max: 
   return value;
 }
 
+function readBoolean(section: Section, path: string, key: string): boolean {
+  const raw = section[key];
+  // Accepte aussi "true"/"false" venant des variables d'environnement.
+  const value = raw === 'true' ? true : raw === 'false' ? false : raw;
+  if (typeof value !== 'boolean') {
+    throw new ConfigError(`${path}.${key}`, 'doit valoir true ou false');
+  }
+  return value;
+}
+
 // je lis une liste dans la config et je la renvoie figée
 function readList(section: Section, path: string, key: string): readonly string[] {
   const raw = section[key];
@@ -100,6 +112,7 @@ export function validateConfig(input: unknown): FrameworkConfig {
   // j'ajoute la config de l'upload ...
   const upload = readSection(input, 'upload');
   const body = readSection(input, 'body');
+  const logger = readSection(input, 'logger');
 
   const jwtSecret = readString(auth, 'auth', 'jwtSecret');
   if (jwtSecret.length < 32) {
@@ -133,6 +146,9 @@ export function validateConfig(input: unknown): FrameworkConfig {
     }),
     body: Object.freeze({
       maxBytes: readInt(body, 'body', 'maxBytes', 1, 1_073_741_824),
+    }),
+    logger: Object.freeze({
+      enabled: readBoolean(logger, 'logger', 'enabled'),
     }),
   });
 }
