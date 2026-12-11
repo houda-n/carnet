@@ -33,6 +33,12 @@ describe('validateConfig', () => {
     expect(Object.isFrozen(config.upload.allowedTypes)).toBe(true);
   });
 
+  it('met les noms des en-têtes de sécurité en minuscules', () => {
+    const config = validateConfig({ ...validConfig(), securityHeaders: { 'X-Frame-Options': 'DENY' } });
+    expect(config.securityHeaders).toEqual({ 'x-frame-options': 'DENY' });
+    expect(Object.isFrozen(config.securityHeaders)).toBe(true);
+  });
+
   it('convertit "true"/"false" en booléens (variables d’environnement)', () => {
     expect(validateConfig({ ...validConfig(), logger: { enabled: 'true' } }).logger.enabled).toBe(true);
     expect(validateConfig({ ...validConfig(), logger: { enabled: 'false' } }).logger.enabled).toBe(false);
@@ -73,6 +79,11 @@ describe('validateConfig', () => {
     ['une taille de corps nulle', { ...validConfig(), body: { maxBytes: 0 } }, 'body.maxBytes'],
     ['une section logger absente', { ...validConfig(), logger: undefined }, 'logger'],
     ['un logger ni vrai ni faux', { ...validConfig(), logger: { enabled: 'oui' } }, 'logger.enabled'],
+    ['une section securityHeaders absente', { ...validConfig(), securityHeaders: undefined }, 'securityHeaders'],
+    ['un nom d’en-tête invalide', { ...validConfig(), securityHeaders: { 'x y': 'a' } }, 'securityHeaders.x y'],
+    ['une valeur d’en-tête non textuelle', { ...validConfig(), securityHeaders: { 'x-a': 1 } }, 'securityHeaders.x-a'],
+    ['une valeur d’en-tête vide', { ...validConfig(), securityHeaders: { 'x-a': ' ' } }, 'securityHeaders.x-a'],
+    ['un retour à la ligne dans un en-tête', { ...validConfig(), securityHeaders: { 'x-a': 'a\r\nb: c' } }, 'securityHeaders.x-a'],
   
       // je vérifie que chaque mauvaise valeur de l'upload empêche le démarrage
     ['une section upload absente', { ...validConfig(), upload: undefined }, 'upload'],

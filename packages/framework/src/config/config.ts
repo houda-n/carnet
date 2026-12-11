@@ -26,6 +26,8 @@ export interface FrameworkConfig {
   readonly body: { readonly maxBytes: number };
   /** Journal des requêtes activé ou non. */
   readonly logger: { readonly enabled: boolean };
+  /** Ajoutés à chaque réponse, erreurs comprises (noms en minuscules). */
+  readonly securityHeaders: Readonly<Record<string, string>>;
 }
 
 export class ConfigError extends Error {
@@ -81,6 +83,24 @@ function readBoolean(section: Section, path: string, key: string): boolean {
     throw new ConfigError(`${path}.${key}`, 'doit valoir true ou false');
   }
   return value;
+}
+
+const HEADER_NAME = /^[!#$%&'*+.^_`|~0-9a-z-]+$/i;
+
+function readHeaders(root: Section, key: string): Readonly<Record<string, string>> {
+  const section = readSection(root, key);
+  const headers: Record<string, string> = {};
+  for (const [name, value] of Object.entries(section)) {
+    if (!HEADER_NAME.test(name)) {
+      throw new ConfigError(`${key}.${name}`, "n'est pas un nom d'en-tête valide");
+    }
+    // Un retour à la ligne permettrait d'injecter d'autres en-têtes.
+    if (typeof value !== 'string' || value.trim() === '' || /[\r\n]/.test(value)) {
+      throw new ConfigError(`${key}.${name}`, 'doit être une valeur non vide sur une ligne');
+    }
+    headers[name.toLowerCase()] = value;
+  }
+  return Object.freeze(headers);
 }
 
 // je lis une liste dans la config et je la renvoie figée
@@ -150,5 +170,6 @@ export function validateConfig(input: unknown): FrameworkConfig {
     logger: Object.freeze({
       enabled: readBoolean(logger, 'logger', 'enabled'),
     }),
+    securityHeaders: readHeaders(input, 'securityHeaders'),
   });
 }

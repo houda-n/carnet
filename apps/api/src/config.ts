@@ -32,4 +32,12 @@ export const config = {
   logger: {
     enabled: env['LOG_ENABLED'] ?? 'true',
   },
+  // Ne dépendent pas de l'environnement : écrits ici, ajoutés à chaque réponse.
+  securityHeaders: {
+    'x-content-type-options': 'nosniff',
+    'x-frame-options': 'DENY',
+    'referrer-policy': 'no-referrer',
+    'content-security-policy': "default-src 'none'; frame-ancestors 'none'",
+    'strict-transport-security': 'max-age=31536000; includeSubDomains',
+  },
 };

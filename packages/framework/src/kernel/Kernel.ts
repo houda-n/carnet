@@ -27,8 +27,9 @@ export function readTarget(method: string | undefined, url: string | undefined):
   };
 }
 
-async function send(res: ServerResponse, response: HttpResponse): Promise<void> {
-  res.writeHead(response.status, response.headers);
+/** Écrit la réponse ; les en-têtes de sécurité passent sous ceux de la réponse, qui peut les surcharger. */
+async function send(res: ServerResponse, response: HttpResponse, securityHeaders: Readonly<Record<string, string>>): Promise<void> {
+  res.writeHead(response.status, { ...securityHeaders, ...response.headers });
   if (response.body instanceof Readable) {
     await pipeline(response.body, res);
     return;
@@ -105,7 +106,7 @@ export class Kernel {
   /** Seul endroit qui écrit la réponse ; ne rejette jamais. */
   private async handle(router: Router, req: IncomingMessage, res: ServerResponse): Promise<void> {
     try {
-      await send(res, await this.dispatch(router, req));
+      await send(res, await this.dispatch(router, req), this.config.securityHeaders);
     } catch (error) {
       if (res.headersSent) {
         // Erreur pendant un flux déjà commencé : impossible d'envoyer une autre réponse.
@@ -113,7 +114,7 @@ export class Kernel {
         return;
       }
       const { status, headers, body } = toErrorResponse(error, this.config.env !== 'production');
-      await send(res, json(body, status).setHeaders(headers));
+      await send(res, json(body, status).setHeaders(headers), this.config.securityHeaders);
     }
   }
 
