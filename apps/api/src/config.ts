@@ -48,4 +48,8 @@ export const config = {
     max: env['RATE_LIMIT_MAX'] ?? '100',
     windowSeconds: env['RATE_LIMIT_WINDOW_SECONDS'] ?? '60',
   },
+  compression: {
+    enabled: env['COMPRESSION_ENABLED'] ?? 'true',
+    minBytes: env['COMPRESSION_MIN_BYTES'] ?? '1024',
+  },
 };

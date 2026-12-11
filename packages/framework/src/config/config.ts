@@ -29,8 +29,10 @@ export interface FrameworkConfig {
   /** Ajoutés à chaque réponse, erreurs comprises */
   readonly securityHeaders: Readonly<Record<string, string>>;
   readonly cors: { readonly enabled: boolean; readonly origins: readonly string[] };
-  /** Limite par défaut : `max` requêtes par IP sur `windowSeconds` secondes. */
+  /** Limite par défaut : "max" requêtes par IP sur "windowSeconds" secondes. */
   readonly rateLimit: { readonly max: number; readonly windowSeconds: number };
+  /** Compression gzip au-dessus de `minBytes` octets. */
+  readonly compression: { readonly enabled: boolean; readonly minBytes: number };
 }
 
 export class ConfigError extends Error {
@@ -138,6 +140,7 @@ export function validateConfig(input: unknown): FrameworkConfig {
   const logger = readSection(input, 'logger');
   const cors = readSection(input, 'cors');
   const rateLimit = readSection(input, 'rateLimit');
+  const compression = readSection(input, 'compression');
 
   const jwtSecret = readString(auth, 'auth', 'jwtSecret');
   if (jwtSecret.length < 32) {
@@ -183,6 +186,10 @@ export function validateConfig(input: unknown): FrameworkConfig {
     rateLimit: Object.freeze({
       max: readInt(rateLimit, 'rateLimit', 'max', 1, 1_000_000),
       windowSeconds: readInt(rateLimit, 'rateLimit', 'windowSeconds', 1, 86_400),
+    }),
+    compression: Object.freeze({
+      enabled: readBoolean(compression, 'compression', 'enabled'),
+      minBytes: readInt(compression, 'compression', 'minBytes', 0, 1_073_741_824),
     }),
   });
 }
