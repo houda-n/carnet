@@ -18,6 +18,7 @@ describe('API publique', () => {
     expect(framework.jsonBody).toBeTypeOf('function');
     expect(framework.logger).toBeTypeOf('function');
     expect(framework.cors).toBeTypeOf('function');
+    expect(framework.rateLimit).toBeTypeOf('function');
     expect(framework.HttpResponse).toBeTypeOf('function');
     expect(framework.json).toBeTypeOf('function');
     expect(framework.eventStream).toBeTypeOf('function');

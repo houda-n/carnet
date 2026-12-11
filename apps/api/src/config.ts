@@ -44,4 +44,8 @@ export const config = {
     enabled: env['CORS_ENABLED'] ?? 'true',
     origins: env['CORS_ORIGINS'] ?? 'http://localhost:5173',
   },
+  rateLimit: {
+    max: env['RATE_LIMIT_MAX'] ?? '100',
+    windowSeconds: env['RATE_LIMIT_WINDOW_SECONDS'] ?? '60',
+  },
 };

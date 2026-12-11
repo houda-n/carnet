@@ -29,6 +29,8 @@ export interface FrameworkConfig {
   /** Ajoutés à chaque réponse, erreurs comprises */
   readonly securityHeaders: Readonly<Record<string, string>>;
   readonly cors: { readonly enabled: boolean; readonly origins: readonly string[] };
+  /** Limite par défaut : `max` requêtes par IP sur `windowSeconds` secondes. */
+  readonly rateLimit: { readonly max: number; readonly windowSeconds: number };
 }
 
 export class ConfigError extends Error {
@@ -135,6 +137,7 @@ export function validateConfig(input: unknown): FrameworkConfig {
   const body = readSection(input, 'body');
   const logger = readSection(input, 'logger');
   const cors = readSection(input, 'cors');
+  const rateLimit = readSection(input, 'rateLimit');
 
   const jwtSecret = readString(auth, 'auth', 'jwtSecret');
   if (jwtSecret.length < 32) {
@@ -176,6 +179,10 @@ export function validateConfig(input: unknown): FrameworkConfig {
     cors: Object.freeze({
       enabled: readBoolean(cors, 'cors', 'enabled'),
       origins: readList(cors, 'cors', 'origins'),
+    }),
+    rateLimit: Object.freeze({
+      max: readInt(rateLimit, 'rateLimit', 'max', 1, 1_000_000),
+      windowSeconds: readInt(rateLimit, 'rateLimit', 'windowSeconds', 1, 86_400),
     }),
   });
 }

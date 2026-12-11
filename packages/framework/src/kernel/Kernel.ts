@@ -56,6 +56,7 @@ export class Kernel {
   readonly config: FrameworkConfig;
   private server: Server | undefined;
   readonly #middlewares: Middleware[] = [];
+  readonly #onStop: (() => void)[] = [];
 
   constructor(config: unknown) {
     // Refuse de démarrer avec une config invalide.
@@ -65,6 +66,12 @@ export class Kernel {
   /** Middlewares globaux : avant groupes et routes, même en 404/405. */
   use(...middlewares: readonly Middleware[]): this {
     this.#middlewares.push(...middlewares);
+    return this;
+  }
+
+  /** Nettoyage exécuté par `stop()` (ex. minuteurs du rate limit). */
+  onStop(cleanup: () => void): this {
+    this.#onStop.push(cleanup);
     return this;
   }
 
@@ -90,6 +97,9 @@ export class Kernel {
 
   /** Arrêt gracieux : plus de nouvelles connexions, les requêtes en cours se terminent. */
   async stop(): Promise<void> {
+    for (const cleanup of this.#onStop) {
+      cleanup();
+    }
     const server = this.server;
     if (server === undefined) {
       return;
