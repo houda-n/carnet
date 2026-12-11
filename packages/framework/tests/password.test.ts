@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { hashPassword, verifyPassword } from '../src/auth/password.ts';
 
 describe('hachage des mots de passe', () => {
-  // coût minimal accepté par la configuration (4), pour que les tests restent rapides
+  // je prends le coût minimum accepté par la config pour que les tests restent rapides
   const cost = 4;
 
   it('ne stocke jamais le mot de passe en clair', async () => {
