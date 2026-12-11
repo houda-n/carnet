@@ -33,6 +33,11 @@ describe('validateConfig', () => {
     expect(Object.isFrozen(config.upload.allowedTypes)).toBe(true);
   });
 
+  it('convertit "true"/"false" en booléens (variables d’environnement)', () => {
+    expect(validateConfig({ ...validConfig(), logger: { enabled: 'true' } }).logger.enabled).toBe(true);
+    expect(validateConfig({ ...validConfig(), logger: { enabled: 'false' } }).logger.enabled).toBe(false);
+  });
+
 
   it('nomme la valeur fautive dans le message', () => {
     const input = { ...validConfig(), database: {} };
@@ -66,6 +71,8 @@ describe('validateConfig', () => {
     ['une version par défaut mal formée', { ...validConfig(), api: { defaultVersion: '1' } }, 'api.defaultVersion'],
     ['une section body absente', { ...validConfig(), body: undefined }, 'body'],
     ['une taille de corps nulle', { ...validConfig(), body: { maxBytes: 0 } }, 'body.maxBytes'],
+    ['une section logger absente', { ...validConfig(), logger: undefined }, 'logger'],
+    ['un logger ni vrai ni faux', { ...validConfig(), logger: { enabled: 'oui' } }, 'logger.enabled'],
   
       // je vérifie que chaque mauvaise valeur de l'upload empêche le démarrage
     ['une section upload absente', { ...validConfig(), upload: undefined }, 'upload'],
