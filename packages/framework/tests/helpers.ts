@@ -12,6 +12,7 @@ export const validConfig = () => ({
   body: { maxBytes: 1_000_000 },
   logger: { enabled: false },
   securityHeaders: { 'X-Content-Type-Options': 'nosniff' },
+  cors: { enabled: false, origins: ['http://localhost:5173'] },
 });
 
 /** Port réel attribué par l'OS quand on écoute sur le port 0. */

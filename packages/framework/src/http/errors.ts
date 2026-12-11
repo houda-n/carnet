@@ -7,19 +7,18 @@ export interface ErrorBody {
   };
 }
 
-export interface ErrorResponse {
+export interface ErrorResponse { // reponse prete
   readonly status: number;
   readonly headers: Readonly<Record<string, string>>;
   readonly body: ErrorBody;
 }
 
-export class HttpError extends Error {
+export class HttpError extends Error { // status
   override readonly name = 'HttpError';
   readonly status: number;
   readonly code: string;
   readonly details: Readonly<Record<string, unknown>> | undefined;
-  /** En-têtes joints à la réponse d'erreur, par exemple `Allow` pour un 405. */
-  readonly headers: Readonly<Record<string, string>>;
+  readonly headers: Readonly<Record<string, string>>; // une reponse HTTP peut contenir des headers supplémentaires
 
   constructor(
     status: number,
@@ -35,7 +34,7 @@ export class HttpError extends Error {
     this.headers = headers;
   }
 
-  toBody(): ErrorBody {
+  toBody(): ErrorBody { // fabrique le corps de la reponse d'erreur
     return {
       error: {
         code: this.code,

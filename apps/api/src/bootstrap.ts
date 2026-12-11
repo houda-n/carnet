@@ -1,4 +1,4 @@
-import { jsonBody, Kernel, logger } from '@carnet/framework';
+import { cors, jsonBody, Kernel, logger } from '@carnet/framework';
 import { config } from './config.ts';
 // Déclare les routes dans le registre ; le kernel les compile au démarrage.
 import './routes.ts';
@@ -6,4 +6,5 @@ import './routes.ts';
 // Le kernel est créé et exporté une seule fois.
 export const kernel = new Kernel(config);
 
-kernel.use(logger(kernel.config.logger), jsonBody(kernel.config.body));
+// CORS avant le corps : une origine refusée n'est pas lue.
+kernel.use(logger(kernel.config.logger), cors(kernel.config.cors), jsonBody(kernel.config.body));
