@@ -40,4 +40,8 @@ export const config = {
     'content-security-policy': "default-src 'none'; frame-ancestors 'none'",
     'strict-transport-security': 'max-age=31536000; includeSubDomains',
   },
+  cors: {
+    enabled: env['CORS_ENABLED'] ?? 'true',
+    origins: env['CORS_ORIGINS'] ?? 'http://localhost:5173',
+  },
 };

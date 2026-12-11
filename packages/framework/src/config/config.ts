@@ -26,8 +26,9 @@ export interface FrameworkConfig {
   readonly body: { readonly maxBytes: number };
   /** Journal des requêtes activé ou non. */
   readonly logger: { readonly enabled: boolean };
-  /** Ajoutés à chaque réponse, erreurs comprises (noms en minuscules). */
+  /** Ajoutés à chaque réponse, erreurs comprises */
   readonly securityHeaders: Readonly<Record<string, string>>;
+  readonly cors: { readonly enabled: boolean; readonly origins: readonly string[] };
 }
 
 export class ConfigError extends Error {
@@ -133,6 +134,7 @@ export function validateConfig(input: unknown): FrameworkConfig {
   const upload = readSection(input, 'upload');
   const body = readSection(input, 'body');
   const logger = readSection(input, 'logger');
+  const cors = readSection(input, 'cors');
 
   const jwtSecret = readString(auth, 'auth', 'jwtSecret');
   if (jwtSecret.length < 32) {
@@ -171,5 +173,9 @@ export function validateConfig(input: unknown): FrameworkConfig {
       enabled: readBoolean(logger, 'logger', 'enabled'),
     }),
     securityHeaders: readHeaders(input, 'securityHeaders'),
+    cors: Object.freeze({
+      enabled: readBoolean(cors, 'cors', 'enabled'),
+      origins: readList(cors, 'cors', 'origins'),
+    }),
   });
 }

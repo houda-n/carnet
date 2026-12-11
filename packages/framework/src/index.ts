@@ -39,3 +39,4 @@ export { sendFile } from './files/serve.ts';
 export { saveUpload, type UploadOptions, type UploadedFile } from './files/upload.ts';
 export { jsonBody, requestBody, type BodyOptions } from './middlewares/body.ts';
 export { logger, type LoggerOptions } from './middlewares/logger.ts';
+export { cors, type CorsOptions } from './middlewares/cors.ts';
