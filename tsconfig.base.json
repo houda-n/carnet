@@ -1,6 +1,5 @@
 {
   "compilerOptions": {
-    // Options de la séance 1
     "target": "esnext",
     "module": "nodenext",
     "strict": true,

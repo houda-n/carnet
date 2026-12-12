@@ -4,6 +4,7 @@ import { appMetrics } from './metrics.ts';
 import { registerJourneyRoutes } from './journeys/journey.routes.ts';
 import { registerAccountRoutes } from './accounts/account.routes.ts';
 import { registerCommentRoutes } from './comments/comment.routes.ts';
+import { registerStepRoutes } from './steps/step.routes.ts';
 // Déclare les routes dans le registre ; le kernel les compile au démarrage.
 import './routes.ts';
 
@@ -12,6 +13,7 @@ export const kernel = new Kernel(config);
 registerJourneyRoutes(kernel);
 registerAccountRoutes(kernel);
 registerCommentRoutes(kernel);
+registerStepRoutes(kernel);
 
 const limiter = rateLimit(kernel.config.rateLimit);
 kernel.onStop(() => limiter.close());
