@@ -13,17 +13,13 @@ services:
       - "--providers.docker=true"
       # Un conteneur sans label `traefik.enable=true` reste injoignable.
       - "--providers.docker.exposedbydefault=false"
-      # Port 80 : défi HTTP de Let's Encrypt, et redirection de tout le reste vers HTTPS.
-      - "--entrypoints.web.address=:80"
-      - "--entrypoints.web.http.redirections.entrypoint.to=websecure"
-      - "--entrypoints.web.http.redirections.entrypoint.scheme=https"
+      
+      # le port 80 du serveur est déjà pris par un autre projet donc j'utilise seulement le 443
       - "--entrypoints.websecure.address=:443"
-      # Certificat obtenu et renouvelé automatiquement.
-      - "--certificatesresolvers.letsencrypt.acme.httpchallenge=true"
-      - "--certificatesresolvers.letsencrypt.acme.httpchallenge.entrypoint=web"
+      # le certificat est obtenu par le défi tls qui passe par le port 443 et pas par le 80
+      - "--certificatesresolvers.letsencrypt.acme.tlschallenge=true"
       - "--certificatesresolvers.letsencrypt.acme.storage=/letsencrypt/acme.json"
     ports:
-      - "80:80"
       - "443:443"
     volumes:
       # Lecture seule : Traefik observe Docker, il ne le pilote pas.
