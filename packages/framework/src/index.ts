@@ -46,3 +46,4 @@ export { compression, compressedSizes, type CompressionOptions } from './middlew
 export { metrics, type Metrics, type MetricsSnapshot } from './middlewares/metrics.ts';
 export { auth, requireRole, currentUser } from './auth/middleware.ts';
 export { escapeHtml } from './http/escape.ts';
+export * from './validation/index.ts';
