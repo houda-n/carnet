@@ -143,11 +143,11 @@ describe('Query Builder', () => {
     );
 
     check(
-      qb().search(['title', 'summary'], 'Rome').build(),
-      'SELECT "journeys".* FROM "journeys" WHERE ' +
-      `to_tsvector('simple', concat_ws(' ', "journeys"."title", "journeys"."summary")) ` +
-      `@@ plainto_tsquery('simple', $1)`,
-      ['Rome']
+        qb().search(['title', 'summary'], 'Rome').build(),
+        'SELECT "journeys".* FROM "journeys" WHERE ' +
+        `to_tsvector('simple', COALESCE("journeys"."title"::text, '') || ' ' || COALESCE("journeys"."summary"::text, '')) ` +
+        `@@ plainto_tsquery('simple', $1)`,
+        ['Rome']
     );
 
     assert.throws(
@@ -485,4 +485,70 @@ describe('Transactions', () => {
     ]);
   });
 
+});
+
+describe('Conditions et jointures supplementaires', () => {
+  it('combine plusieurs conditions avec OR', () => {
+    check(
+      qb()
+        .whereAny([
+          {
+            column: 'visibility',
+            value: 'public',
+          },
+          {
+            column: 'author_id',
+            value: 7,
+          },
+        ])
+        .build(),
+      'SELECT "journeys".* FROM "journeys" WHERE ' +
+      '("journeys"."visibility" = $1 OR "journeys"."author_id" = $2)',
+      ['public', 7]
+    );
+  });
+
+  it('refuse une liste vide de conditions', () => {
+    assert.throws(() => qb().whereAny([]));
+  });
+
+  it('refuse une colonne non autorisee', () => {
+    assert.throws(() =>
+      qb().whereAny([
+        {
+          column: 'id; DROP TABLE users',
+          value: 1,
+        },
+      ])
+    );
+  });
+
+  it('filtre les commentaires supprimes dans la jointure', () => {
+    check(
+      qb()
+        .join(
+          'comments',
+          'journeys.id',
+          'comments.journey_id',
+          'LEFT',
+          'comments.deleted_at'
+        )
+        .build(),
+      'SELECT "journeys".* FROM "journeys" ' +
+      'LEFT JOIN "comments" ON "journeys"."id" = "comments"."journey_id" ' +
+      'AND "comments"."deleted_at" IS NULL'
+    );
+  });
+
+  it('refuse une colonne de jointure invalide', () => {
+    assert.throws(() =>
+      qb().join(
+        'comments',
+        'journeys.id',
+        'comments.journey_id',
+        'LEFT',
+        'comments.invalid'
+      )
+    );
+  });
 });

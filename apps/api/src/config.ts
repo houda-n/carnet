@@ -52,4 +52,7 @@ export const config = {
     enabled: env['COMPRESSION_ENABLED'] ?? 'true',
     minBytes: env['COMPRESSION_MIN_BYTES'] ?? '1024',
   },
+  pagination: {
+    maxPageSize: env['MAX_PAGE_SIZE'] ?? '100',
+  },
 };
