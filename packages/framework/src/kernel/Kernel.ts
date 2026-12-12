@@ -1,5 +1,6 @@
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
 import { Readable } from 'node:stream';
+import { Database } from '../database/Database.ts';
 import { pipeline } from 'node:stream/promises';
 import { validateConfig, type FrameworkConfig } from '../config/config.ts';
 import type { Context, Middleware, MiddlewareContext } from '../http/context.ts';
@@ -54,14 +55,18 @@ function routingError(resolution: Exclude<Resolution, { kind: 'found' }>, method
 /** Cycle de vie : config, routes, middlewares globaux, démarrage, arrêt. */
 export class Kernel {
   readonly config: FrameworkConfig;
+  readonly database: Database;
   private server: Server | undefined;
   readonly #middlewares: Middleware[] = [];
   readonly #onStop: (() => void)[] = [];
 
   constructor(config: unknown) {
-    // Refuse de démarrer avec une config invalide.
-    this.config = validateConfig(config);
-  }
+  this.config = validateConfig(config);
+
+  this.database = new Database(
+    this.config.database.url
+  );
+}
 
   /** Middlewares globaux : avant groupes et routes, même en 404/405. */
   use(...middlewares: readonly Middleware[]): this {
@@ -84,34 +89,55 @@ export class Kernel {
     const server = createServer((req, res) => {
       void this.handle(router, req, res);
     });
-    await new Promise<void>((resolve, reject) => {
-      server.once('error', reject);
-      server.listen(this.config.server.port, this.config.server.host, () => {
+    await this.database.open();
+
+try {
+  await new Promise<void>((resolve, reject) => {
+    server.once('error', reject);
+
+    server.listen(
+      this.config.server.port,
+      this.config.server.host,
+      () => {
         server.off('error', reject);
+
         resolve();
-      });
-    });
+      }
+    );
+  });
+} catch (error) {
+  await this.database.close();
+
+  throw error;
+}
     this.server = server;
     return server;
   }
 
   /** Arrêt gracieux : plus de nouvelles connexions, les requêtes en cours se terminent. */
-  async stop(): Promise<void> {
-    for (const cleanup of this.#onStop) {
-      cleanup();
-    }
-    const server = this.server;
-    if (server === undefined) {
-      return;
-    }
-    this.server = undefined;
-    await new Promise<void>((resolve) => {
-      server.close(() => {
-        resolve();
-      });
-      server.closeIdleConnections();
-    });
+async stop(): Promise<void> {
+  for (const cleanup of this.#onStop) {
+    cleanup();
   }
+
+  const server = this.server;
+
+  if (server === undefined) {
+    return;
+  }
+
+  this.server = undefined;
+
+  await new Promise<void>((resolve) => {
+    server.close(() => {
+      resolve();
+    });
+
+    server.closeIdleConnections();
+  });
+
+  await this.database.close();
+}
 
   /** Seul endroit qui écrit la réponse ; ne rejette jamais. */
   private async handle(router: Router, req: IncomingMessage, res: ServerResponse): Promise<void> {

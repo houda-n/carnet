@@ -22,6 +22,9 @@ export interface FrameworkConfig {
     readonly maxBytes: number;
     readonly allowedTypes: readonly string[];
   };
+  readonly pagination: {
+  readonly maxPageSize: number;
+  };
   /** Taille maximale du corps JSON */
   readonly body: { readonly maxBytes: number };
   /** Journal des requêtes activé ou non. */
@@ -141,6 +144,7 @@ export function validateConfig(input: unknown): FrameworkConfig {
   const cors = readSection(input, 'cors');
   const rateLimit = readSection(input, 'rateLimit');
   const compression = readSection(input, 'compression');
+  const pagination = readSection(input,'pagination');
 
   const jwtSecret = readString(auth, 'auth', 'jwtSecret');
   if (jwtSecret.length < 32) {
@@ -160,6 +164,15 @@ export function validateConfig(input: unknown): FrameworkConfig {
     database: Object.freeze({
       url: readString(database, 'database', 'url'),
     }),
+    pagination: Object.freeze({
+  maxPageSize: readInt(
+    pagination,
+    'pagination',
+    'maxPageSize',
+    1,
+    1000
+  ),
+}),
     auth: Object.freeze({
       jwtSecret,
       jwtTtlSeconds: readInt(auth, 'auth', 'jwtTtlSeconds', 1, 2_592_000),
