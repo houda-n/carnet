@@ -79,6 +79,8 @@ describe('validateConfig', () => {
     ['une taille de corps nulle', { ...validConfig(), body: { maxBytes: 0 } }, 'body.maxBytes'],
     ['une section logger absente', { ...validConfig(), logger: undefined }, 'logger'],
     ['un logger ni vrai ni faux', { ...validConfig(), logger: { enabled: 'oui' } }, 'logger.enabled'],
+    ['une section proxy absente', { ...validConfig(), proxy: undefined }, 'proxy'],
+    ['un proxy ni vrai ni faux', { ...validConfig(), proxy: { trusted: 'oui' } }, 'proxy.trusted'],
     ['une section compression absente', { ...validConfig(), compression: undefined }, 'compression'],
     ['une compression ni vraie ni fausse', { ...validConfig(), compression: { enabled: 'x', minBytes: 1 } }, 'compression.enabled'],
     ['une taille minimale négative', { ...validConfig(), compression: { enabled: true, minBytes: -1 } }, 'compression.minBytes'],

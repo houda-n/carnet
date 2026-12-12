@@ -46,6 +46,7 @@ export { compression, compressedSizes, type CompressionOptions } from './middlew
 export { metrics, type Metrics, type MetricsSnapshot } from './middlewares/metrics.ts';
 export { auth, requireRole, currentUser } from './auth/middleware.ts';
 export { escapeHtml } from './http/escape.ts';
+export { clientIp } from './http/client-ip.ts';
 export * from './validation/index.ts';
 export * from './database/index.ts';
 export { saveUpload, saveFormUpload, type UploadOptions, type UploadedFile } from './files/upload.ts';

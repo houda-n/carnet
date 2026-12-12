@@ -76,6 +76,24 @@ describe('rateLimit', () => {
     limiter.close();
   });
 
+  it('derrière un proxy de confiance, sépare les clients selon X-Forwarded-For', async () => {
+    const limiter = rateLimit({ max: 1, windowSeconds: 10, trustProxy: true });
+    const behindProxy = (client: string) =>
+      ({ ...from('10.0.0.2'), request: { socket: { remoteAddress: '10.0.0.2' }, headers: { 'x-forwarded-for': client } } }) as unknown as MiddlewareContext;
+    const status = (client: string) =>
+      Promise.resolve()
+        .then(() => limiter.middleware(behindProxy(client), next))
+        .then(
+          () => 204,
+          (error: unknown) => (error as HttpError).status,
+        );
+    expect(await status('1.1.1.1')).toBe(204);
+    // Même proxy, autre client : pas bloqué.
+    expect(await status('2.2.2.2')).toBe(204);
+    expect(await status('1.1.1.1')).toBe(429);
+    limiter.close();
+  });
+
   it('compte chaque IP séparément', async () => {
     vi.useFakeTimers();
     const limiter = rateLimit({ max: 1, windowSeconds: 10 });

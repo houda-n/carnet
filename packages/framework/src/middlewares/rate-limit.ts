@@ -1,3 +1,4 @@
+import { clientIp } from '../http/client-ip.ts';
 import type { Middleware } from '../http/context.ts';
 import { HttpError } from '../http/errors.ts';
 
@@ -7,6 +8,8 @@ export interface RateLimitOptions {
   readonly windowSeconds: number;
   /** Horloge en millisecondes, remplaçable dans les tests. */
   readonly now?: () => number;
+  /** Lit l'IP dans `X-Forwarded-For` (derrière Traefik), sinon tous les clients partagent la limite. */
+  readonly trustProxy?: boolean;
 }
 
 export interface RateLimit {
@@ -47,7 +50,7 @@ export function rateLimit(options: RateLimitOptions): RateLimit {
   };
 
   const middleware: Middleware = (context, next) => {
-    const ip = context.request.socket.remoteAddress ?? 'inconnue';
+    const ip = clientIp(context.request, options.trustProxy ?? false) ?? 'inconnue';
     const client = clients.get(ip) ?? { hits: [], timer: undefined };
     clients.set(ip, client);
     const oldest = client.hits[0];
