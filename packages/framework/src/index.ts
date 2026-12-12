@@ -45,3 +45,4 @@ export { rateLimit, type RateLimit, type RateLimitOptions } from './middlewares/
 export { compression, compressedSizes, type CompressionOptions } from './middlewares/compression.ts';
 export { metrics, type Metrics, type MetricsSnapshot } from './middlewares/metrics.ts';
 export { auth, requireRole, currentUser } from './auth/middleware.ts';
+export { escapeHtml } from './http/escape.ts';
