@@ -486,3 +486,69 @@ describe('Transactions', () => {
   });
 
 });
+
+describe('Conditions et jointures supplementaires', () => {
+  it('combine plusieurs conditions avec OR', () => {
+    check(
+      qb()
+        .whereAny([
+          {
+            column: 'visibility',
+            value: 'public',
+          },
+          {
+            column: 'author_id',
+            value: 7,
+          },
+        ])
+        .build(),
+      'SELECT "journeys".* FROM "journeys" WHERE ' +
+      '("journeys"."visibility" = $1 OR "journeys"."author_id" = $2)',
+      ['public', 7]
+    );
+  });
+
+  it('refuse une liste vide de conditions', () => {
+    assert.throws(() => qb().whereAny([]));
+  });
+
+  it('refuse une colonne non autorisee', () => {
+    assert.throws(() =>
+      qb().whereAny([
+        {
+          column: 'id; DROP TABLE users',
+          value: 1,
+        },
+      ])
+    );
+  });
+
+  it('filtre les commentaires supprimes dans la jointure', () => {
+    check(
+      qb()
+        .join(
+          'comments',
+          'journeys.id',
+          'comments.journey_id',
+          'LEFT',
+          'comments.deleted_at'
+        )
+        .build(),
+      'SELECT "journeys".* FROM "journeys" ' +
+      'LEFT JOIN "comments" ON "journeys"."id" = "comments"."journey_id" ' +
+      'AND "comments"."deleted_at" IS NULL'
+    );
+  });
+
+  it('refuse une colonne de jointure invalide', () => {
+    assert.throws(() =>
+      qb().join(
+        'comments',
+        'journeys.id',
+        'comments.journey_id',
+        'LEFT',
+        'comments.invalid'
+      )
+    );
+  });
+});
