@@ -2,12 +2,14 @@ import { compression, cors, jsonBody, Kernel, logger, rateLimit } from '@carnet/
 import { config } from './config.ts';
 import { appMetrics } from './metrics.ts';
 import { registerJourneyRoutes } from './journeys/journey.routes.ts';
+import { registerAccountRoutes } from './accounts/account.routes.ts';
 // Déclare les routes dans le registre ; le kernel les compile au démarrage.
 import './routes.ts';
 
 // Le kernel est créé et exporté une seule fois.
 export const kernel = new Kernel(config);
 registerJourneyRoutes(kernel);
+registerAccountRoutes(kernel);
 
 const limiter = rateLimit(kernel.config.rateLimit);
 kernel.onStop(() => limiter.close());
