@@ -1,5 +1,6 @@
 import { compression, cors, jsonBody, Kernel, logger, rateLimit } from '@carnet/framework';
 import { config } from './config.ts';
+import { appMetrics } from './metrics.ts';
 // Déclare les routes dans le registre ; le kernel les compile au démarrage.
 import './routes.ts';
 
@@ -9,8 +10,9 @@ export const kernel = new Kernel(config);
 const limiter = rateLimit(kernel.config.rateLimit);
 kernel.onStop(() => limiter.close());
 
-// Compression autour du CORS (elle voit la réponse finale) ; CORS avant le 429 ; corps lu en dernier.
+// Métriques en premier (toute la chaîne) ; compression autour du CORS ; CORS avant le 429 ; corps en dernier.
 kernel.use(
+  appMetrics.middleware,
   logger(kernel.config.logger),
   compression(kernel.config.compression),
   cors(kernel.config.cors),
