@@ -42,24 +42,24 @@ Route.get(
       );
     }
 
-    // Repertoire protege des images de couverture
-    const protectedDirectory = resolve(
-      config.upload.directory,
-      'journey-covers'
-    );
+    // Repertoires proteges : couvertures et photos d'etapes (carnets prives)
+    const isProtected = ['journey-covers', 'step-photos'].some(
+      (directory) => {
+        const path = relative(
+          resolve(config.upload.directory, directory),
+          target
+        );
 
-    const path = relative(
-      protectedDirectory,
-      target
+        return (
+          path === '' ||
+          (
+            path !== '..' &&
+            !path.startsWith(`..${sep}`) &&
+            !isAbsolute(path)
+          )
+        );
+      }
     );
-
-    const isProtected =
-      path === '' ||
-      (
-        path !== '..' &&
-        !path.startsWith(`..${sep}`) &&
-        !isAbsolute(path)
-      );
 
     // Interdire l'acces direct aux couvertures
     if (isProtected) {

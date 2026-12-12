@@ -53,7 +53,7 @@ services:
         condition: service_healthy
     volumes:
       - uploads:/home/node/uploads
-    # Durcissement (séance 8) : système de fichiers en lecture seule, aucune capacité, limites.
+    # Durcissement : système de fichiers en lecture seule, aucune capacité, limites.
     read_only: true
     tmpfs:
       - /tmp

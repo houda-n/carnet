@@ -127,7 +127,8 @@ export class JourneyService {
         id: step.id,
         title: step.title,
         description: step.description,
-        photoUrl: step.photo_url,
+        // Route qui vérifie l'accès au carnet avant de servir la photo
+        photoUrl: `/v2/journeys/${id}/steps/${step.id}/photo`,
         latitude: step.latitude,
         longitude: step.longitude,
         position: step.position,
