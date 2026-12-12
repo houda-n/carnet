@@ -47,3 +47,4 @@ export { metrics, type Metrics, type MetricsSnapshot } from './middlewares/metri
 export { auth, requireRole, currentUser } from './auth/middleware.ts';
 export { escapeHtml } from './http/escape.ts';
 export * from './validation/index.ts';
+export * from './database/index.ts';
