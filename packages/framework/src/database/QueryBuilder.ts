@@ -152,6 +152,32 @@ export class QueryBuilder<
     return this;
   }
 
+  whereAny(
+  conditions: readonly {
+    column: string;
+    value: unknown;
+  }[]
+): this {
+  if (conditions.length === 0) {
+    throw new Error('Conditions obligatoires');
+  }
+
+  const fields = conditions.map(condition => ({
+    field: this.column(condition.column),
+    value: condition.value,
+  }));
+
+  this.filters.push(values =>
+    '(' +
+    fields.map(({ field, value }) =>
+      `${field} = ${bind(values, value)}`
+    ).join(' OR ') +
+    ')'
+  );
+
+  return this;
+}
+
   // IS NULL / IS NOT NULL
   whereNull(column: string, not = false): this {
     const field = this.column(column);
@@ -186,35 +212,41 @@ export class QueryBuilder<
 
   // Jointures SQL
   join(
-    table: string,
-    left: string,
-    right: string,
-    kind = 'INNER'
-  ): this {
-    this.tableColumns(table);
+  table: string,
+  left: string,
+  right: string,
+  kind = 'INNER',
+  onNull?: string
+): this {
+  this.tableColumns(table);
 
-    const type = kind.toUpperCase();
+  const type = kind.toUpperCase();
 
-    if (!JOIN_TYPES.includes(type)) {
-      throw new Error('Jointure non autorisee');
-    }
-
-    if (this.tables.has(table)) {
-      throw new Error('Table deja presente');
-    }
-
-    const scope = new Set([...this.tables, table]);
-
-    const clause =
-      `${type} JOIN ${quote(table)} ON ` +
-      `${this.column(left, scope)} = ` +
-      `${this.column(right, scope)}`;
-
-    this.joins.push(clause);
-    this.tables.add(table);
-
-    return this;
+  if (!JOIN_TYPES.includes(type)) {
+    throw new Error('Jointure non autorisee');
   }
+
+  if (this.tables.has(table)) {
+    throw new Error('Table deja presente');
+  }
+
+  const scope = new Set([...this.tables, table]);
+
+  const clause =
+    `${type} JOIN ${quote(table)} ON ` +
+    `${this.column(left, scope)} = ` +
+    `${this.column(right, scope)}` +
+    (
+      onNull === undefined
+        ? ''
+        : ` AND ${this.column(onNull, scope)} IS NULL`
+    );
+
+  this.joins.push(clause);
+  this.tables.add(table);
+
+  return this;
+}
 
   // COUNT, SUM, AVG, MIN, MAX
   aggregate(
