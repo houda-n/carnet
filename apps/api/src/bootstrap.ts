@@ -15,13 +15,14 @@ registerAccountRoutes(kernel);
 registerCommentRoutes(kernel);
 registerStepRoutes(kernel);
 
-const limiter = rateLimit(kernel.config.rateLimit);
+const trustProxy = kernel.config.proxy.trusted;
+const limiter = rateLimit({ ...kernel.config.rateLimit, trustProxy });
 kernel.onStop(() => limiter.close());
 
 // Métriques en premier (toute la chaîne) ; compression autour du CORS ; CORS avant le 429 ; corps en dernier.
 kernel.use(
   appMetrics.middleware,
-  logger(kernel.config.logger),
+  logger({ ...kernel.config.logger, trustProxy }),
   compression(kernel.config.compression),
   cors(kernel.config.cors),
   limiter.middleware,

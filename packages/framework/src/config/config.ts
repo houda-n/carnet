@@ -36,6 +36,8 @@ export interface FrameworkConfig {
   readonly rateLimit: { readonly max: number; readonly windowSeconds: number };
   /** Compression gzip au-dessus de `minBytes` octets. */
   readonly compression: { readonly enabled: boolean; readonly minBytes: number };
+  /** Derrière un proxy de confiance (Traefik), l'IP du client est lue dans `X-Forwarded-For`. */
+  readonly proxy: { readonly trusted: boolean };
 }
 
 export class ConfigError extends Error {
@@ -145,6 +147,7 @@ export function validateConfig(input: unknown): FrameworkConfig {
   const rateLimit = readSection(input, 'rateLimit');
   const compression = readSection(input, 'compression');
   const pagination = readSection(input,'pagination');
+  const proxy = readSection(input, 'proxy');
 
   const jwtSecret = readString(auth, 'auth', 'jwtSecret');
   if (jwtSecret.length < 32) {
@@ -203,6 +206,9 @@ export function validateConfig(input: unknown): FrameworkConfig {
     compression: Object.freeze({
       enabled: readBoolean(compression, 'compression', 'enabled'),
       minBytes: readInt(compression, 'compression', 'minBytes', 0, 1_073_741_824),
+    }),
+    proxy: Object.freeze({
+      trusted: readBoolean(proxy, 'proxy', 'trusted'),
     }),
   });
 }

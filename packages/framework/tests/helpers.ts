@@ -16,6 +16,7 @@ export const validConfig = () => ({
   rateLimit: { max: 100, windowSeconds: 60 },
   compression: { enabled: false, minBytes: 1024 },
   pagination: { maxPageSize: 100 },
+  proxy: { trusted: false },
 });
 
 /** Port réel attribué par l'OS quand on écoute sur le port 0. */

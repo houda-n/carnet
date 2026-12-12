@@ -55,4 +55,7 @@ export const config = {
   pagination: {
     maxPageSize: env['MAX_PAGE_SIZE'] ?? '100',
   },
+  proxy: {
+    trusted: env['TRUST_PROXY'] ?? 'false',
+  },
 };

@@ -76,6 +76,14 @@ describe('logger', () => {
     expect(JSON.parse(lines[0] ?? '')).toMatchObject({ status: 204, ip: '-', userAgent: '-' });
   });
 
+  it('derrière un proxy de confiance, journalise l’IP du client', async () => {
+    const lines: string[] = [];
+    const context = fakeContext();
+    Object.assign(context.request.headers, { 'x-forwarded-for': '1.2.3.4' });
+    await logger({ enabled: true, write: (line) => lines.push(line), trustProxy: true })(context, noContent);
+    expect(JSON.parse(lines[0] ?? '')).toMatchObject({ ip: '1.2.3.4' });
+  });
+
   it('écrit dans console.log par défaut', async () => {
     const spy = vi.spyOn(console, 'log').mockImplementation(() => {});
     await logger({ enabled: true })(fakeContext(), noContent);
