@@ -2,8 +2,12 @@ import { promisify } from 'node:util';
 import { gzip } from 'node:zlib';
 import type { Middleware } from '../http/context.ts';
 import type { HttpResponse } from '../http/response.ts';
+import { stateKey } from '../http/state.ts';
 
 const gzipAsync = promisify(gzip);
+
+/** Tailles avant/après d'une réponse compressée, lues par les métriques. */
+export const compressedSizes = stateKey<{ readonly before: number; readonly after: number }>('compressedSizes');
 
 export interface CompressionOptions {
   readonly enabled: boolean;
@@ -32,7 +36,7 @@ function addVary(response: HttpResponse): void {
 
 /** Compresse en gzip les corps texte assez gros ; les flux (fichiers, SSE) passent tels quels. */
 export function compression(options: CompressionOptions): Middleware {
-  return async ({ request }, next) => {
+  return async ({ request, state }, next) => {
     const response = await next();
     if (!options.enabled) {
       return response;
@@ -48,6 +52,7 @@ export function compression(options: CompressionOptions): Middleware {
       return response;
     }
     const compressed = await gzipAsync(body);
+    state.set(compressedSizes, { before: Buffer.byteLength(body), after: compressed.length });
     response.body = compressed;
     return response.setHeaders({ 'content-encoding': 'gzip', 'content-length': String(compressed.length) });
   };
