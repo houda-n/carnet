@@ -126,3 +126,57 @@ describe('validateConfig', () => {
     expectConfigError(input, key);
   });
 });
+
+describe('Configuration pagination', () => {
+  it('accepte une taille maximale valide', () => {
+    const config = validateConfig(
+      validConfig()
+    );
+
+    expect(
+      config.pagination.maxPageSize
+    ).toBe(100);
+  });
+
+  it('convertit une variable environnement', () => {
+    const config = validateConfig({
+      ...validConfig(),
+      pagination: {
+        maxPageSize: '50',
+      },
+    });
+
+    expect(
+      config.pagination.maxPageSize
+    ).toBe(50);
+  });
+
+  it('refuse une taille maximale invalide', () => {
+    for (const value of [
+      0,
+      -1,
+      1001,
+      1.5,
+      'abc',
+      '',
+    ]) {
+      expect(() =>
+        validateConfig({
+          ...validConfig(),
+          pagination: {
+            maxPageSize: value,
+          },
+        })
+      ).toThrow('pagination.maxPageSize');
+    }
+  });
+
+  it('refuse une configuration manquante', () => {
+    expect(() =>
+      validateConfig({
+        ...validConfig(),
+        pagination: undefined,
+      })
+    ).toThrow('pagination');
+  });
+});

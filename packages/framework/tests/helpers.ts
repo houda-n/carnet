@@ -15,6 +15,7 @@ export const validConfig = () => ({
   cors: { enabled: false, origins: ['http://localhost:5173'] },
   rateLimit: { max: 100, windowSeconds: 60 },
   compression: { enabled: false, minBytes: 1024 },
+  pagination: { maxPageSize: 100 },
 });
 
 /** Port réel attribué par l'OS quand on écoute sur le port 0. */
