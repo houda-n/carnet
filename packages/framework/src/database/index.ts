@@ -1,5 +1,7 @@
 export { QueryBuilder } from './QueryBuilder.ts';
 
+export { Database } from './Database.ts';
+
 export { transaction } from './transaction.ts';
 
 export type {
