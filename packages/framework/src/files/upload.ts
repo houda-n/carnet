@@ -86,31 +86,143 @@ const detectType = (content: Buffer) => {
 };
 
 // je reçois un fichier envoyé en multipart/form-data et je l'enregistre dans le répertoire de stockage
-export const saveUpload = async (request: IncomingMessage, options: UploadOptions): Promise<UploadedFile> => {
-  const boundary = readBoundary(request.headers['content-type']);
-  if (boundary === null) {
-    throw badRequest('Le corps doit être envoyé en multipart/form-data');
-  }
-
-  const body = await readBody(request, options.maxBytes);
-  const content = findFilePart(body, boundary);
-  if (content === null) {
-    throw badRequest('Aucun fichier dans la requête');
-  }
-
-  // le client peut mentir sur le type donc je vérifie le vrai contenu
+async function storeUpload(
+  content: Buffer,
+  options: UploadOptions
+): Promise<UploadedFile> {
   const signature = detectType(content);
-  if (signature === null || !options.allowedTypes.includes(signature.type)) {
-    throw new HttpError(415, 'UNSUPPORTED_MEDIA_TYPE', 'Type de fichier non autorisé', {
-      allowed: options.allowedTypes,
-    });
+
+  if (
+    signature === null ||
+    !options.allowedTypes.includes(signature.type)
+  ) {
+    throw new HttpError(
+      415,
+      'UNSUPPORTED_MEDIA_TYPE',
+      'Type de fichier non autorisé',
+      {
+        allowed: options.allowedTypes,
+      }
+    );
   }
 
-  // je génère le nom moi même et je n'utilise jamais celui du client
-  // un nom comme ../../etc/passwd permettrait sinon d'écrire en dehors du répertoire de stockage
-  const fileName = `${randomUUID()}${signature.extension}`;
-  await mkdir(options.directory, { recursive: true });
-  await writeFile(join(options.directory, fileName), content);
+  const fileName =
+    `${randomUUID()}${signature.extension}`;
 
-  return { fileName, type: signature.type, size: content.length };
+  await mkdir(options.directory, {
+    recursive: true,
+  });
+
+  await writeFile(
+    join(options.directory, fileName),
+    content
+  );
+
+  return {
+    fileName,
+    type: signature.type,
+    size: content.length,
+  };
+}
+
+// Fonction existante : conserve la compatibilité
+// avec les avatars et les photos des étapes.
+export const saveUpload = async (
+  request: IncomingMessage,
+  options: UploadOptions
+): Promise<UploadedFile> => {
+  const boundary = readBoundary(
+    request.headers['content-type']
+  );
+
+  if (boundary === null) {
+    throw badRequest(
+      'Le corps doit être envoyé en multipart/form-data'
+    );
+  }
+
+  const body = await readBody(
+    request,
+    options.maxBytes
+  );
+
+  const content = findFilePart(body, boundary);
+
+  if (content === null) {
+    throw badRequest(
+      'Aucun fichier dans la requête'
+    );
+  }
+
+  return storeUpload(content, options);
 };
+
+// Nouveau : formulaire complet avec fichier et données.
+export async function saveFormUpload<T>(
+  request: IncomingMessage,
+  options: UploadOptions,
+  fileField: string,
+  validateFields: (form: FormData) => T
+): Promise<{
+  data: T;
+  file: UploadedFile;
+}> {
+  const contentType =
+    request.headers['content-type'];
+
+  if (
+    contentType === undefined ||
+    readBoundary(contentType) === null
+  ) {
+    throw badRequest(
+      'Un formulaire multipart est attendu'
+    );
+  }
+
+  const body = await readBody(
+    request,
+    options.maxBytes
+  );
+
+  let form: FormData;
+
+  try {
+    form = await new Response(
+      new Uint8Array(body),
+      {
+        headers: {
+          'content-type': contentType,
+        },
+      }
+    ).formData();
+  } catch {
+    throw badRequest(
+      'Formulaire multipart invalide'
+    );
+  }
+
+  const files = form.getAll(fileField);
+  const file = files[0];
+
+  if (
+    typeof file !== 'object' ||
+    files.length !== 1
+  ) {
+    throw badRequest(
+      'Un fichier est obligatoire'
+    );
+  }
+
+  // Valider les données avant d'écrire le fichier.
+  const data = validateFields(form);
+
+  const saved = await storeUpload(
+    Buffer.from(await file.arrayBuffer()),
+    options
+  );
+
+  return {
+    data,
+    file: saved,
+  };
+}

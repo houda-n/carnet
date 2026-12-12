@@ -8,7 +8,6 @@ import {
   optional,
   withDefault,
   validate,
-  type Rule,
 } from '@carnet/framework';
 
 import type {
@@ -31,21 +30,6 @@ const visibilityRule = oneOf(
   ['public', 'private'] as const
 );
 
-const imageRule = string({
-  min: 1,
-  max: 2048,
-});
-
-const coverImageRule: Rule<string | null> = (
-  value,
-  path,
-  issues
-) => {
-  return value === null
-    ? null
-    : imageRule(value, path, issues);
-};
-
 const tagsRule = array(
   string({
     min: 1,
@@ -53,22 +37,24 @@ const tagsRule = array(
   })
 );
 
-const createSchema = object<JourneyInput>({
+const createSchema = object<
+  Omit<JourneyInput, 'coverImage'>
+>({
   title: titleRule,
   summary: withDefault(summaryRule, ''),
   visibility: withDefault(
     visibilityRule,
     'private'
   ),
-  coverImage: optional(coverImageRule),
   tags: withDefault(tagsRule, []),
 });
 
-const updateSchema = object<JourneyPatch>({
+const updateSchema = object<
+  Omit<JourneyPatch, 'coverImage'>
+>({
   title: optional(titleRule),
   summary: optional(summaryRule),
   visibility: optional(visibilityRule),
-  coverImage: optional(coverImageRule),
   tags: optional(tagsRule),
 });
 

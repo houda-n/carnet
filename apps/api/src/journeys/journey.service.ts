@@ -41,7 +41,11 @@ function formatV2(row: JourneyRow) {
       name: row.name,
     },
     visibility: row.visibility,
-    coverImage: row.cover_image,
+    coverImage:
+  row.cover_image !== null && /^[0-9a-f-]{36}\.(png|jpg|webp|gif)$/i
+    .test(row.cover_image)
+    ? `/v2/journeys/${row.id}/cover`
+    : null,
     tags: row.tags,
     updatedAt: row.updated_at,
     commentCount: Number(row.comment_count),
