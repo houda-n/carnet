@@ -3,9 +3,9 @@ import { createServer, type Server } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { saveUpload } from '../src/files/upload.ts';
 import { HttpError } from '../src/http/errors.ts';
 import { portOf } from './helpers.ts';
+import { saveUpload,  saveFormUpload } from '../src/files/upload.ts';
 
 // de vrais débuts de fichiers pour que la détection du type fonctionne
 const PNG = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1, 2, 3]);
@@ -125,5 +125,268 @@ describe('téléversement de fichiers', () => {
     ['sans séparateur de fin', '--abc\r\nContent-Disposition: form-data; filename="a.png"\r\n\r\ncontenu'],
   ])('refuse un formulaire %s', async (_label, body) => {
     expect((await sendRaw(body, 'multipart/form-data; boundary=abc')).status).toBe(400);
+  });
+});
+describe('Formulaire multipart complet', () => {
+  let directory: string;
+  let server: Server;
+
+  beforeEach(async () => {
+    directory = await mkdtemp(
+      join(tmpdir(), 'carnet-form-')
+    );
+
+    server = createServer((request, response) => {
+      saveFormUpload(
+        request,
+        {
+          directory,
+          maxBytes: 1000,
+          allowedTypes: ['image/png'],
+        },
+        'coverImage',
+        form => {
+          const title = form.get('title');
+
+          if (
+            typeof title !== 'string' ||
+            title.length === 0
+          ) {
+            throw new HttpError(
+              422,
+              'VALIDATION_ERROR',
+              'Titre obligatoire'
+            );
+          }
+
+          return { title };
+        }
+      ).then(
+        result => {
+          response.writeHead(201, {
+            'content-type': 'application/json',
+          }).end(JSON.stringify(result));
+        },
+        (error: unknown) => {
+          response.writeHead(
+            error instanceof HttpError
+              ? error.status
+              : 500,
+            { connection: 'close' }
+          ).end();
+        }
+      );
+    });
+
+    await new Promise<void>(
+      resolve => server.listen(
+        0,
+        '127.0.0.1',
+        resolve
+      )
+    );
+  });
+
+  afterEach(async () => {
+    server.closeAllConnections();
+
+    await new Promise<void>(
+      resolve => server.close(
+        () => resolve()
+      )
+    );
+
+    await rm(directory, {
+      recursive: true,
+      force: true,
+    });
+  });
+
+  const url = () =>
+    `http://127.0.0.1:${portOf(server)}/upload`;
+
+  const image = () =>
+    new Blob(
+      [new Uint8Array(PNG)],
+      { type: 'image/png' }
+    );
+
+  const validForm = () => {
+    const form = new FormData();
+
+    form.append('title', 'Rome');
+
+    form.append(
+      'coverImage',
+      image(),
+      'rome.png'
+    );
+
+    return form;
+  };
+
+  it('enregistre les données et le fichier', async () => {
+    const response = await fetch(url(), {
+      method: 'POST',
+      body: validForm(),
+    });
+
+    expect(response.status).toBe(201);
+
+    expect(await response.json()).toMatchObject({
+      data: { title: 'Rome' },
+      file: {
+        type: 'image/png',
+        size: PNG.length,
+      },
+    });
+
+    const files = await readdir(directory);
+
+    expect(files).toHaveLength(1);
+
+    expect(files[0]).toMatch(
+      /^[0-9a-f-]{36}\.png$/
+    );
+  });
+
+  it('refuse une requête sans content-type', async () => {
+    const response = await fetch(url(), {
+      method: 'POST',
+      body: new Uint8Array([1, 2, 3]),
+    });
+
+    expect(response.status).toBe(400);
+  });
+
+  it('refuse un corps JSON', async () => {
+    const response = await fetch(url(), {
+      method: 'POST',
+      headers: {
+        'content-type': 'application/json',
+      },
+      body: '{}',
+    });
+
+    expect(response.status).toBe(400);
+  });
+
+  it('refuse un multipart mal formé', async () => {
+    const response = await fetch(url(), {
+      method: 'POST',
+      headers: {
+        'content-type':
+          'multipart/form-data; boundary=abc',
+      },
+      body: 'formulaire invalide',
+    });
+
+    expect(response.status).toBe(400);
+  });
+
+  it('refuse une image absente', async () => {
+    const form = new FormData();
+
+    form.append('title', 'Rome');
+
+    const response = await fetch(url(), {
+      method: 'POST',
+      body: form,
+    });
+
+    expect(response.status).toBe(400);
+  });
+
+  it('refuse une image envoyée comme texte', async () => {
+    const form = new FormData();
+
+    form.append('title', 'Rome');
+    form.append('coverImage', 'rome.png');
+
+    const response = await fetch(url(), {
+      method: 'POST',
+      body: form,
+    });
+
+    expect(response.status).toBe(400);
+  });
+
+  it('refuse plusieurs images de couverture', async () => {
+    const form = validForm();
+
+    form.append(
+      'coverImage',
+      image(),
+      'autre.png'
+    );
+
+    const response = await fetch(url(), {
+      method: 'POST',
+      body: form,
+    });
+
+    expect(response.status).toBe(400);
+  });
+
+  it('valide les données avant le stockage', async () => {
+    const form = validForm();
+
+    form.delete('title');
+
+    const response = await fetch(url(), {
+      method: 'POST',
+      body: form,
+    });
+
+    expect(response.status).toBe(422);
+
+    expect(
+      await readdir(directory)
+    ).toEqual([]);
+  });
+
+  it('refuse une fausse image', async () => {
+    const form = new FormData();
+
+    form.append('title', 'Rome');
+
+    form.append(
+      'coverImage',
+      new Blob(
+        ['faux fichier'],
+        { type: 'image/png' }
+      ),
+      'fake.png'
+    );
+
+    const response = await fetch(url(), {
+      method: 'POST',
+      body: form,
+    });
+
+    expect(response.status).toBe(415);
+
+    expect(
+      await readdir(directory)
+    ).toEqual([]);
+  });
+
+  it('refuse un fichier trop volumineux', async () => {
+    const form = new FormData();
+
+    form.append('title', 'Rome');
+
+    form.append(
+      'coverImage',
+      new Blob([new Uint8Array(2000)]),
+      'big.png'
+    );
+
+    const response = await fetch(url(), {
+      method: 'POST',
+      body: form,
+    });
+
+    expect(response.status).toBe(413);
   });
 });
