@@ -143,11 +143,11 @@ describe('Query Builder', () => {
     );
 
     check(
-      qb().search(['title', 'summary'], 'Rome').build(),
-      'SELECT "journeys".* FROM "journeys" WHERE ' +
-      `to_tsvector('simple', concat_ws(' ', "journeys"."title", "journeys"."summary")) ` +
-      `@@ plainto_tsquery('simple', $1)`,
-      ['Rome']
+        qb().search(['title', 'summary'], 'Rome').build(),
+        'SELECT "journeys".* FROM "journeys" WHERE ' +
+        `to_tsvector('simple', COALESCE("journeys"."title"::text, '') || ' ' || COALESCE("journeys"."summary"::text, '')) ` +
+        `@@ plainto_tsquery('simple', $1)`,
+        ['Rome']
     );
 
     assert.throws(

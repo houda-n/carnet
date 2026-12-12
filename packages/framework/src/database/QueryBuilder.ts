@@ -190,25 +190,26 @@ export class QueryBuilder<
   }
 
   // Recherche plein texte PostgreSQL
-  search(columns: string[], term: string): this {
-    if (columns.length === 0) {
-      throw new Error(
-        'Colonnes de recherche obligatoires'
-      );
-    }
-
-    const fields = columns
-      .map(column => this.column(column))
-      .join(', ');
-
-    this.filters.push(
-      values =>
-        `to_tsvector('simple', concat_ws(' ', ${fields})) ` +
-        `@@ plainto_tsquery('simple', ${bind(values, term)})`
+  // Recherche plein texte PostgreSQL optimisee
+search(columns: string[], term: string): this {
+  if (columns.length === 0) {
+    throw new Error(
+      'Colonnes de recherche obligatoires'
     );
-
-    return this;
   }
+
+  const fields = columns
+    .map(column => `COALESCE(${this.column(column)}::text, '')`)
+    .join(" || ' ' || ");
+
+  this.filters.push(
+    values =>
+      `to_tsvector('simple', ${fields}) ` +
+      `@@ plainto_tsquery('simple', ${bind(values, term)})`
+  );
+
+  return this;
+}
 
   // Jointures SQL
   join(
